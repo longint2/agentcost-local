@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>AgentCost Local</title>
+<style>/*STYLES*/</style>
+<main>
+  <header>
+    <div class="brand"><i></i>AgentCost <small>LOCAL</small></div>
+    <div class="row"><span id="badge"></span><button id="language"></button></div>
+  </header>
+  <div class="row title"><h1 id="title"></h1><span id="dates"></span></div>
+  <div class="row filters">
+    <select id="days"></select><select id="tool"></select>
+    <select id="project"></select><select id="model"></select>
+    <button id="reset"></button><button class="primary" id="edit"></button>
+  </div>
+  <div id="cards"></div>
+  <p id="note" role="status"></p>
+  <div class="panels">
+    <section>
+      <div class="row"><h2 id="trend"></h2><div class="switch"><button id="vol"></button><button id="usd"></button></div></div>
+      <div class="row legend" id="legend"></div>
+      <div id="chart"></div>
+      <div class="row axis"><span id="start"></span><span id="peak"></span><span id="end"></span></div>
+      <div id="detail" aria-live="polite"></div>
+    </section>
+    <section>
+      <h2 id="mix"></h2>
+      <div class="ring"><div><b id="ringNum"></b><small id="ringText"></small></div></div>
+      <div id="breakdown"></div>
+    </section>
+  </div>
+  <section id="table">
+    <div class="row"><h2 id="split"></h2><div class="switch"><button id="byProject"></button><button id="byModel"></button><button id="byTool"></button></div></div>
+    <div id="list"></div>
+  </section>
+  <footer id="foot"></footer>
+</main>
+<dialog id="rates">
+  <form id="form">
+    <div class="row"><h2 id="ratesTitle"></h2><button type="button" id="close" aria-label="Close">×</button></div>
+    <p id="explain"></p><div id="entries"></div><p id="warning" role="alert"></p>
+    <div class="row"><button type="button" id="download"></button><button id="apply" class="primary"></button></div>
+  </form>
+</dialog>
+<script>
+const data = /*DATA*/null;
+/*SCRIPT*/
+</script>
+</html>

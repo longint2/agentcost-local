@@ -1,0 +1,285 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const fields = ['input', 'read', 'write', 'output'];
+const palette = ['#5066d9', '#33bf9c', '#efa944', '#27385b'];
+const filters = ['tool', 'project', 'model'];
+const groupButtons = {project: 'byProject', model: 'byModel', tool: 'byTool'};
+const objects = key => [...new Set(data.rows.map(row => row[key]))].sort();
+const add = (parent, tag, text = '', cls = '') => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = cls;
+  parent.appendChild(node);
+  return node;
+};
+const sum = (rows, fn) => rows.reduce((n, row) => n + fn(row), 0);
+const total = row => sum(fields, k => row[k]);
+const compactFormat = new Intl.NumberFormat('en', {notation:'compact', maximumFractionDigits:2});
+const compact = n => compactFormat.format(n);
+const exact = n => n.toLocaleString('en-US');
+const money = n => n > 0 && n < .01 ? '<$0.01' : '$' + n.toFixed(2);
+const pct = (n,d) => d ? (100*n/d).toFixed(1) + '%' : '—';
+const day = n => new Date(n*86400000).toISOString().slice(0,10);
+const dateIndex = s => Date.parse(s) / 86400000;
+const end = data.rows[data.rows.length - 1].day;
+let zh = navigator.language.startsWith('zh');
+let group = data.shared ? 'tool' : 'project';
+let dollars = false;
+let prices = new Map(Object.entries(data.rates || {}));
+const t = (en, cn) => zh ? cn : en;
+const labels = () => t(['Input','Cache read','Cache write','Output'],['普通输入','缓存读取','缓存写入','输出']);
+const dimension = key => ({
+  tool:t('Tool','工具'), model:t('Model','模型'), project:t('Project','项目')
+})[key];
+
+function initialize() {
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  const copy = {
+    title:t('Usage overview','编程助手用量'), language:t('中文','English'),
+    badge:data.shared ? t('Reduced report','精简分享版') :
+      data.demo ? t('Demo · fictional rates','合成演示 · 虚构费率') : t('Offline snapshot','本地快照'),
+    reset:t('Reset','重置'),edit:t('Edit rates','调整费率'),
+    vol:'Tokens',usd:'USD',mix:t('Token mix','Token 构成'),split:t('Breakdown','用量明细'),
+    ratesTitle:t('Model rates','模型费率'), apply:t('Apply','应用'),download:t('Save rates.json','保存 rates.json'),
+    explain:t('USD per million tokens. Leave a whole row blank for unknown rates. Changes last until reload. Save the file and use --rates to reuse your settings.',
+      '按每百万 Token 的美元单价填写。整行留空表示未定价。刷新后恢复原值，保存文件后可通过 --rates 复用。')
+  };
+  for (const [key,id] of Object.entries(groupButtons)) {
+    copy[id] = dimension(key);
+    $(id).onclick = () => { group = key; draw(); };
+  }
+  for (const [id,text] of Object.entries(copy)) $(id).textContent = text;
+  for (const id of ['edit','usd','project','model','table']) $(id).hidden = data.shared;
+  for (const key of [...filters,'days']) {
+    const select = $(key);
+    const value = select.value;
+    select.replaceChildren();
+    if (key === 'days') {
+      select.setAttribute('aria-label',t('Period','统计区间'));
+      for (const n of [30,7,90,0]) select.add(new Option(n ? t('Last '+n+' days','最近 '+n+' 天') : t('All dates','全部日期'), n));
+    } else {
+      select.setAttribute('aria-label',dimension(key));
+      select.add(new Option(t('All '+dimension(key).toLowerCase()+'s','全部'+dimension(key)), ''));
+      for (const name of objects(key)) select.add(new Option(name,name));
+    }
+    if (value) select.value = value;
+    select.onchange = draw;
+  }
+  $('legend').replaceChildren();
+  labels().forEach((name,i) => {
+    const span = add($('legend'),'span');
+    add(span,'i','','dot').style.background = palette[i];
+    span.append(name);
+  });
+  const stats = data.stats || {};
+  const omitted = (stats.invalid || 0) + (stats.no_usage || 0);
+  const info = data.demo ? t('Synthetic data.','演示使用合成数据。') :
+    t((stats.files||0)+' files · '+(stats.duplicates||0)+' duplicates · '+omitted+' skipped · '+(stats.unreadable||0)+' unreadable.',
+      '扫描 '+(stats.files||0)+' 个文件，合并 '+(stats.duplicates||0)+' 条重复记录，跳过 '+omitted+' 条异常或空记录，无法读取 '+(stats.unreadable||0)+' 个文件。');
+  $('foot').textContent = t('Periods end on the latest log date. ','时间范围以最后一条日志为准。') +
+    (data.shared ? t('Projects, models and prices omitted. Dates, tools and usage remain visible.','已移除项目、模型与价格，仍包含日期、工具及用量。') :
+    info + t(' Estimates cover token rates only. The full dataset stays embedded when filtered.','估算仅包含 Token 费用。筛选不会删除报告内嵌的其他记录。'));
+  draw();
+}
+
+function renderChart(rows, start) {
+  const span = dateIndex(end) - dateIndex(start) + 1;
+  const step = Math.ceil(span/45);
+  const buckets = Array.from({length:Math.ceil(span/step)}, (_,i) => ({
+    from:day(dateIndex(start)+step*i), values:[0,0,0,0], count:0
+  }));
+  for (const row of rows) {
+    const bin = buckets[Math.floor((dateIndex(row.day)-dateIndex(start))/step)];
+    bin.count += row.calls;
+    fields.forEach((key,i) => {
+      bin.values[i] += dollars ? row[key]*prices.get(row.model)[key]/1e6 : row[key];
+    });
+  }
+  const metric = b => sum(b.values,v=>v);
+  const peak = Math.max(...buckets.map(metric));
+  const format = dollars ? money : compact;
+  $('start').textContent = start;
+  $('end').textContent = end;
+  $('peak').textContent = t('Peak ','峰值 ')+format(peak);
+  $('trend').textContent = (step === 1 ? t('Daily ','每日') : t(step+'-day ','每 '+step+' 天')) +
+    (dollars ? t('cost','费用') : t('tokens','用量'));
+  $('chart').replaceChildren();
+  let active;
+  for (const bin of buckets) {
+    const bar = add($('chart'),'button','','bar');
+    const range = bin.from + (step===1 ? '' : ' – '+day(Math.min(dateIndex(end),dateIndex(bin.from)+step-1)));
+    const parts = bin.values.map((value,i)=>labels()[i]+' '+format(value));
+    const text = range+'  ·  '+(dollars ? money(metric(bin)) : exact(metric(bin)))+'  ·  '+parts.join('  ·  ');
+    bar.setAttribute('aria-pressed','false');
+    bar.setAttribute('aria-label',text);
+    bar.onmouseenter = bar.onfocus = bar.onclick = () => {
+      if (active) active.setAttribute('aria-pressed','false');
+      active = bar;
+      bar.setAttribute('aria-pressed','true');
+      $('detail').textContent = text;
+    };
+    if (metric(bin) === peak) bar.onclick();
+    bin.values.forEach((v,i)=>{
+      if (!v) return;
+      const segment = add(bar,'i');
+      segment.style.height = 100*v/peak+'%';
+      segment.style.background = palette[i];
+    });
+  }
+  if (!rows.length) $('detail').textContent = t('No matches. Reset filters or widen the period.','没有匹配的记录，试试重置筛选或扩大时间范围。');
+}
+
+function breakdown(rows,n) {
+  const buckets = new Map();
+  for (const row of rows) {
+    const b = buckets.get(row[group]) || {tokens:0,cost:0,known:true};
+    b.tokens += total(row);
+    b.known &&= row.cost !== null;
+    b.cost += row.cost || 0;
+    buckets.set(row[group],b);
+  }
+  for (const [key,id] of Object.entries(groupButtons)) $(id).setAttribute('aria-pressed',key===group);
+  const list = $('list');
+  list.replaceChildren();
+  const header = add(list,'div','','record');
+  for (const label of [dimension(group),'','Tokens',t('Share','占比'),t('Est. cost','估算费用')]) add(header,'span',label);
+  header.children[1].className = 'meter';
+  header.children[1].style.visibility = 'hidden';
+  for (const [key,b] of [...buckets].sort((a,b)=>b[1].tokens-a[1].tokens)) {
+    const line = add(list,'div','','record');
+    add(line,'b',key);
+    add(add(line,'div','','meter'),'i').style.width = pct(b.tokens,n);
+    add(line,'span',compact(b.tokens)).title = exact(b.tokens);
+    add(line,'span',pct(b.tokens,n));
+    add(line,'span',b.known ? money(b.cost) : '—');
+  }
+}
+
+function draw() {
+  const days = Number($('days').value);
+  const start = days ? day(dateIndex(end)-days+1) : data.rows[0].day;
+  const rows = data.rows.filter(r=>r.day>=start && filters.every(k=>!$(k).value || r[k]===$(k).value));
+  for (const row of rows) {
+    const rate = prices.get(row.model);
+    row.cost = rate ? sum(fields,k=>row[k]*rate[k])/1e6 : null;
+  }
+  const missing = rows.filter(r=>r.cost===null);
+  const canPrice = rows.length>0 && missing.length===0 && !data.shared;
+  if (!canPrice) dollars = false;
+  $('usd').disabled = !canPrice;
+  $('vol').setAttribute('aria-pressed',!dollars);
+  $('usd').setAttribute('aria-pressed',dollars);
+  $('dates').textContent = start+' — '+end+' · '+(data.utc ? 'UTC' : t('Local dates','本地日期'));
+  const n = sum(rows,total);
+  const sums = fields.map(k=>sum(rows,r=>r[k]));
+  const input = n-sums[3];
+  const activeDays = new Set(rows.map(r=>r.day)).size;
+  const priced = n-sum(missing,total);
+  const estimate = sum(rows,r=>r.cost||0);
+  const records = sum(rows,r=>r.calls);
+  const cards = [
+    [t('Total tokens','总 Token'),compact(n),exact(n)+' tokens'],
+    data.shared ? [t('Daily average','活跃日均用量'),activeDays ? compact(n/activeDays) : '—',t('Per active day','按有活动的日期计算')] :
+      [t('Estimated cost','估算费用'),canPrice ? money(estimate) : '—',
+        canPrice ? t('USD · configured rates','美元 · 按配置费率') : t('Priced ','已定价 ')+pct(priced,n)],
+    [t('Cache read share','输入缓存读取占比'),pct(sums[1],input),compact(sums[1])+t(' cached tokens',' 缓存读取')],
+    [t('Usage records','用量记录'),exact(records),activeDays+t(' active days',' 天有活动')]
+  ];
+  $('cards').replaceChildren();
+  for (const [label,num,hint] of cards) {
+    const card = add($('cards'),'article');
+    add(card,'small',label);
+    add(card,'strong',num);
+    add(card,'small',hint);
+  }
+  $('note').textContent = missing.length && !data.shared ?
+    t('Missing rates for '+compact(n-priced)+' tokens. Edit rates to see the full estimate.',
+      compact(n-priced)+' 个 Token 缺少费率。点击“调整费率”补齐后查看总额。') +
+    (priced ? t(' Priced subtotal: ',' 已定价部分合计 ')+money(estimate) : '') : '';
+  let offset = 0;
+  $('breakdown').replaceChildren();
+  const slices = sums.map((v,i)=>{
+    const line = add($('breakdown'),'div','','stat');
+    const name = add(line,'span');
+    add(name,'i','','dot').style.background = palette[i];
+    name.append(labels()[i]);
+    const amount = add(line,'span',compact(v));
+    add(amount,'small',pct(v,n));
+    const from = offset;
+    offset += n ? 100*v/n : 0;
+    return palette[i]+' '+from+'% '+offset+'%';
+  });
+  document.querySelector('.ring').style.background = n ? 'conic-gradient('+slices.join(',')+')' : '#edf0f5';
+  $('ringNum').textContent = compact(n);
+  $('ringText').textContent = 'Tokens';
+  renderChart(rows,start);
+  if (!data.shared) breakdown(rows,n);
+}
+
+function editRates() {
+  $('entries').replaceChildren();
+  $('warning').textContent = '';
+  for (const model of objects('model')) {
+    const fieldset = add($('entries'),'fieldset');
+    fieldset.dataset.model = model;
+    add(fieldset,'b',model);
+    fields.forEach((key,i)=>{
+      const input = add(add(fieldset,'label',labels()[i]),'input');
+      input.type = 'number';
+      input.step = 'any';
+      input.min = '0';
+      input.placeholder = '—';
+      input.value = prices.get(model)?.[key] ?? '';
+    });
+  }
+  $('rates').showModal();
+}
+
+function readForm() {
+  if (!$('form').reportValidity()) return null;
+  const result = new Map();
+  for (const row of document.querySelectorAll('fieldset')) {
+    const inputs = [...row.querySelectorAll('input')];
+    if (inputs.every(x=>x.value==='')) continue;
+    const invalid = inputs.find(x=>x.value==='' || !Number.isFinite(x.valueAsNumber*Number.MAX_SAFE_INTEGER));
+    if (invalid) {
+      invalid.focus();
+      $('warning').textContent = t('Fill all four rates or clear this model. Check the amounts.',
+        '请填写完整的四项合理费率，或将该模型整行清空。');
+      return null;
+    }
+    result.set(row.dataset.model,Object.fromEntries(fields.map((k,i)=>[k,inputs[i].valueAsNumber])));
+  }
+  $('warning').textContent = '';
+  return result;
+}
+$('edit').onclick = editRates;
+$('close').onclick = ()=>$('rates').close();
+$('form').onsubmit = event=>{
+  event.preventDefault();
+  const next = readForm();
+  if (!next) return;
+  prices = next;
+  $('rates').close();
+  draw();
+};
+$('download').onclick = ()=>{
+  const next = readForm();
+  if (!next) return;
+  const text = JSON.stringify(Object.fromEntries(next),null,2);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  link.download = 'rates.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('language').onclick = ()=>{ zh = !zh; initialize(); };
+$('vol').onclick = ()=>{ dollars = false; draw(); };
+$('usd').onclick = ()=>{ dollars = true; draw(); };
+$('reset').onclick = ()=>{
+  for (const el of document.querySelectorAll('select')) el.selectedIndex = 0;
+  group = data.shared ? 'tool' : 'project';
+  dollars = false;
+  draw();
+};
+initialize();

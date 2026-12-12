@@ -1,0 +1,78 @@
+# AgentCost Local
+
+[简体中文](README.zh-CN.md) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
+
+**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Explore the numbers, adjust rates and export a smaller report to share.
+
+Python 3.9+ · Standard library only · No account or API keys · English and Chinese
+
+![Dashboard with synthetic token counts, prices, daily activity and project shares](docs/preview.png)
+
+## Start with sample data
+
+Open [demo.html](demo.html) after downloading the repository. The sample contains synthetic events and fictional prices. It never scans your machine.
+
+## Generate your own report
+
+~~~sh
+git clone https://github.com/longint2/agentcost-local.git
+cd agentcost-local
+python3 -B agentcost.py
+~~~
+
+Open **agentcost.html** in a modern browser. Windows users can run `py -3 agentcost.py`. On macOS, double-click `AgentCost.command` to generate and open a timestamped report. It picks up a local `rates.json` if present. The CLI refuses to overwrite existing files. Choose a new name with `-o`.
+
+By default, the CLI scans JSONL files under `~/.codex/sessions` (or `$CODEX_HOME/sessions`) and `~/.claude/projects`. Pass one or both source options to restrict the scan. Each accepts a directory or a single file.
+
+~~~sh
+python3 agentcost.py --codex ~/.codex/sessions --utc -o codex-utc.html
+python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
+python3 agentcost.py --rates rates.json --json -o daily.json
+python3 agentcost.py --share -o team.html
+~~~
+
+### What would a different rate cost?
+
+1. Choose a project or model. Periods end on the latest date in the logs. Focus or tap any bar for detail.
+2. Select **Edit rates**. Enter USD per million tokens for each model, then **Apply**. Select **USD** to see the daily estimate. The dashboard uses the same rates for all dates.
+3. Save **rates.json** from the editor to reuse your inputs with `--rates`. Changes otherwise last until reload. Reset clears filters and restores token view.
+
+An unpriced model leaves the total blank. Known amounts appear separately. A fully priced model needs four nonnegative values, including explicit zeroes for free categories. The following example is fictional.
+
+~~~json
+{
+  "example-model": {"input": 2, "read": 0.2, "write": 3, "output": 10}
+}
+~~~
+
+The estimate is the sum of each token category times its rate, divided by one million. A subscription, tiered rates, cache duration, discounts and tool charges can all change your actual bill. Use the provider's billing records for reconciliation.
+
+### Before sharing
+
+| Output | Included |
+| --- | --- |
+| Default | Dates, tools, project hashes, model names, usage, scan counts, configured rates for matching models |
+| `--names` | Also includes the last directory component |
+| `--share` | Daily usage and record counts by tool. Omits model names, project identifiers, scan details and rates |
+
+Reports embed all rows in the file. Filtering only changes the view. Directory hashes are short and deterministic, so they can be guessed. Even a reduced report reveals activity dates and volume. Review the file before sharing. Keep personal reports and rate files out of version control.
+
+### Counting rules
+
+- **Codex** uses the last usage sample, deduplicated by session and cumulative token count. When only full cumulative counters are available, the first sample sets a baseline and later deltas count. Cached input is subtracted from ordinary input. Reasoning tokens already inside output are counted once.
+- **Claude Code** keeps the largest token total for each assistant message ID. It falls back to the event UUID or file and line. Cache reads and writes have separate counters.
+- **Cache read share** divides cache reads by all input categories. The ring shows shares of all tokens, including output. Usage records count deduplicated observations. They may differ from the number of prompts.
+- Logs are parsed on device. Message bodies and session IDs are excluded from reports. Missing files, copied histories, format changes or incomplete counters may affect results. Use `--utc` to group timestamps by UTC instead of local dates.
+
+## Contribute
+
+Small reproducible log-format cases are especially useful. Please use invented values only. Include the expected four token counts and a regression test. Never attach raw session logs or personal reports.
+
+~~~sh
+python3 -B -m unittest -v
+python3 -B agentcost.py --demo -o rebuilt.html
+~~~
+
+The CLI embeds `report.css` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+
+[MIT](LICENSE)

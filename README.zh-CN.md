@@ -1,0 +1,55 @@
+# AgentCost Local
+
+[English](README.md) · [下载离线演示](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [下载完整工具](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
+
+想知道这周哪个项目用的 Token 最多，换一套费率又要多少钱？AgentCost Local 把 Codex 和 Claude Code 的本地用量整理成一个独立 HTML 文件，支持离线分析、调整单价和生成精简分享版。
+
+只需 Python 3.9 或更高版本，无需安装依赖、登录或填写 API 密钥。
+
+## 快速上手
+
+下载工具并解压。直接打开 **demo.html** 即可体验，演示用量与价格均为虚构。打开演示不会扫描本机日志。
+
+macOS 上双击 **AgentCost.command**，即可在工具目录生成带时间戳的本地报告并打开。如果系统限制脚本运行，在终端进入项目目录执行以下命令。Windows 可用 `py -3` 代替 `python3`。
+
+~~~sh
+python3 -B agentcost.py
+~~~
+
+打开生成的 **agentcost.html**。命令行默认拒绝覆盖已有文件，生成新报告时用 `-o` 指定新文件名。
+
+默认扫描 `~/.codex/sessions` 和 `~/.claude/projects` 下的 JSONL。若配置了 `CODEX_HOME`，则使用其下的 sessions。可用以下选项限定一个或两个输入源，路径可指向单个文件或文件夹。
+
+~~~sh
+python3 agentcost.py --codex ~/.codex/sessions --utc -o codex-utc.html
+python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
+python3 agentcost.py --rates rates.json --json -o daily.json
+python3 agentcost.py --share -o team.html
+~~~
+
+## 怎么看费用
+
+1. 按工具、项目和模型筛选，点击柱形查看明细。区间以最后一条日志的日期为准。默认使用本地日期，也可用 `--utc` 按 UTC 汇总。
+2. 点击“调整费率”，填写普通输入、缓存读取、缓存写入和输出的每百万 Token 美元单价。免费项目明确填 0，未知费率整行留空。应用后可切换到 USD 视图。存在未定价模型时，只显示已知部分的小计。
+3. 在费率窗口保存 rates.json，后续用 `--rates rates.json` 生成报告。也可将文件放在脚本旁，由 Mac 双击入口自动加载。网页上的修改只在刷新前有效。
+
+每个模型严格按日志名称匹配。各类 Token 乘对应单价后求和，再除以一百万。历史记录统一按当前输入的单价估算，未计入订阅、阶梯价格、不同缓存时长、工具费或折扣。实际费用请以服务商账单为准。
+
+## 统计与分享
+
+- Codex 优先读取单次用量，按会话与累计数去重。只有累计计数时，第一条作为基线，后续计算有效增量。缓存从普通输入中扣除，输出已含推理时不重复累计。
+- Claude Code 按助手消息 ID 合并流式记录，取 Token 总数最大的片段。缺少 ID 时用事件 UUID 或文件和行号。输入缓存读取占比以全部输入为分母，环形图以含输出的所有 Token 为分母。
+- “用量记录”是去重后的有效记录数。日志缺失、格式变更或会话分支复制都可能影响统计。
+- 普通报告包含日期、工具、项目路径摘要、模型、用量、扫描统计和匹配的单价。路径摘要可能被猜出。`--names` 会额外显示末级目录名。数据在本机解析，报告不包含消息正文和会话 ID。
+- 筛选只改变显示。分享前请用 `--share` 重新生成报告。精简版按日期和工具汇总，移除项目、模型、单价和扫描统计，仍会暴露活动日期、记录数与规模。请勿在 GitHub 上传原始日志或个人报告。
+
+## 开发与反馈
+
+~~~sh
+python3 -B -m unittest -v
+python3 -B agentcost.py --demo -o rebuilt.html
+~~~
+
+欢迎提供虚构的最小日志、预期的四类 Token 计数和测试。模板修改后请重新生成合成演示，CI 会检查内容一致性。
+
+[MIT 许可证](LICENSE)

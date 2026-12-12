@@ -1,0 +1,5 @@
+{
+  "demo-large": {"input": 3, "read": 0.3, "write": 3, "output": 15},
+  "demo-fast": {"input": 0.5, "read": 0.05, "write": 0.5, "output": 3},
+  "demo-code": {"input": 2, "read": 0.2, "write": 3, "output": 10}
+}

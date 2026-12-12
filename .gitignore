@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.html
+!demo.html
+!report.html
+*.json
+!rates.demo.json
+*.jsonl
+.DS_Store
