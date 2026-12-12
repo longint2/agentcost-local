@@ -275,6 +275,15 @@ class ReportTest(unittest.TestCase):
     def test_html_escapes_model(self):
         self.assertNotIn("</script><svg", ac.render({"model": "</script><svg onload=1>"}))
 
+    def test_offline_report_contains_weekly_comparison(self):
+        for shared in (True, False):
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            for placeholder in ("/*DATA*/null", "/*WEEKLY*/", "/*STYLES*/", "/*SCRIPT*/"):
+                self.assertNotIn(placeholder, html)
+            self.assertEqual(html.count("function compareWeeks("), 1)
+            self.assertIn('id="weekly"', html)
+            self.assertNotIn("<script src=", html)
+
     def test_report_is_exclusive(self):
         path = self.root / "report.json"
         cmd = [sys.executable, "-B", ac.__file__, "--demo", "--json", "-o", str(path)]

@@ -25,6 +25,8 @@ const end = data.rows[data.rows.length - 1].day;
 let zh = navigator.language.startsWith('zh');
 let group = data.shared ? 'tool' : 'project';
 let dollars = false;
+let weeklyGroup = data.shared ? 'tool' : 'project';
+const weeklyButtons = {project:'weekProject', model:'weekModel', tool:'weekTool'};
 let prices = new Map(Object.entries(data.rates || {}));
 const t = (en, cn) => zh ? cn : en;
 const projectOrigin = 'Uncertain origin';
@@ -51,6 +53,12 @@ function initialize() {
     copy[id] = dimension(key);
     $(id).onclick = () => { group = key; draw(); };
   }
+  $('weekTitle').textContent = t('Last 7 days vs previous 7 · Tokens','最近 7 天与前 7 天 · Token');
+  $('weekGroup').hidden = data.shared;
+  for (const [key,id] of Object.entries(weeklyButtons)) {
+    copy[id] = dimension(key);
+    $(id).onclick = () => { weeklyGroup = key; draw(); };
+  }
   for (const [id,text] of Object.entries(copy)) $(id).textContent = text;
   for (const id of ['edit','usd','project','model','table']) $(id).hidden = data.shared;
   for (const key of [...filters,'days']) {
@@ -66,7 +74,12 @@ function initialize() {
       for (const name of objects(key)) select.add(new Option(displayValue(key,name),name));
     }
     if (value) select.value = value;
-    select.onchange = draw;
+    select.onchange = () => {
+      if (!data.shared && select.value && key === weeklyGroup) {
+        weeklyGroup = key === 'project' ? 'model' : 'project';
+      }
+      draw();
+    };
   }
   $('legend').replaceChildren();
   labels().forEach((name,i) => {
@@ -161,10 +174,85 @@ function breakdown(rows,n) {
   }
 }
 
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + exact(Math.abs(n));
+const changeSign = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+
+function renderWeekly(filtered) {
+  const {recent,prior,delta,percent,shifts} = compareWeeks(filtered,end,weeklyGroup);
+  for (const [key,id] of Object.entries(weeklyButtons)) {
+    $(id).setAttribute('aria-pressed',key === weeklyGroup);
+  }
+  const headline = $('weekDelta');
+  headline.replaceChildren();
+  add(headline,'strong',delta === null ? '—' : signed(delta),changeSign(delta));
+  if (percent !== null) {
+    const amount = Math.abs(percent);
+    const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
+    const change = amount > 0 && amount < .05
+      ? (percent > 0 ? '↑' : '↓')+' <0.1%' : sign+amount.toFixed(1)+'%';
+    add(headline,'b',change,changeSign(delta));
+  }
+  add(headline,'small',t('Recorded change','记录差值'));
+  $('weekPeriods').replaceChildren();
+  for (const period of [recent,prior]) {
+    const line = add($('weekPeriods'),'div','','week-period');
+    const dates = add(line,'span',period.start+' – '+period.end);
+    add(dates,'small',t(period.days+'/7 days with records',period.days+'/7 天有记录'));
+    add(line,'b',period.tokens === null ? '—' : exact(period.tokens));
+  }
+  const drivers = $('weekDrivers');
+  drivers.replaceChildren();
+  add(drivers,'h3',t('Largest shifts by '+dimension(weeklyGroup).toLowerCase(),
+    '按'+dimension(weeklyGroup)+'看主要变化'));
+  if (delta === null) {
+    add(drivers,'small',t('Both periods need matching records to compare.',
+      '两个时段都需要有匹配记录才能比较。'));
+  } else if (!shifts.length) {
+    add(drivers,'small',t('No change in recorded totals by group.','各组记录总量均未变化。'));
+  } else {
+    for (const source of shifts.slice(0,3)) {
+      const line = add(drivers,'div','','week-source');
+      const label = add(line,'div',displayValue(weeklyGroup,source.name));
+      if (source.prior === null || source.recent === null) {
+        add(label,'small',source.prior === null ? t('Recent only','仅最近 7 天有记录') :
+          t('Previous only','仅前 7 天有记录'));
+      } else {
+        const before = compact(source.prior), after = compact(source.recent);
+        const full = exact(source.prior)+' → '+exact(source.recent);
+        add(label,'small',before === after ? full : before+' → '+after).title = full;
+      }
+      const track = add(line,'div','','week-track');
+      const bar = add(track,'i','',changeSign(source.change));
+      bar.style.width = (50*Math.abs(source.change/shifts[0].change))+'%';
+      add(line,'b',signed(source.change),changeSign(source.change));
+    }
+  }
+
+  const notes = [];
+  if (recent.days < 7 || prior.days < 7) {
+    notes.push(t('Only logged tokens are shown. Days without matches can mean inactivity or missing logs. A percentage needs records on all 14 days.',
+      '这里只统计已记录的用量。无匹配记录可能是当天未使用，也可能是日志缺失。14 天都有记录才显示百分比。'));
+  } else if (prior.tokens === 0) {
+    notes.push(t('The previous total is zero, so no percentage is shown.',
+      '前 7 天的合计为零，无法计算变化百分比。'));
+  }
+  if (!data.shared && (prior.uncertain || recent.uncertain)) {
+    notes.push(t('Totals include tokens of uncertain origin that may be counted twice',
+      '合计含来源未确定、可能重复的 Token') +
+      t(' (recent '+exact(recent.uncertain)+', previous '+exact(prior.uncertain)+').',
+        '（最近 7 天 '+exact(recent.uncertain)+'，前 7 天 '+exact(prior.uncertain)+'）。'));
+  }
+  $('weekNote').textContent = notes.join(' ');
+}
+
 function draw() {
   const days = Number($('days').value);
   const start = days ? day(dateIndex(end)-days+1) : data.rows[0].day;
-  const rows = data.rows.filter(r=>r.day>=start && filters.every(k=>!$(k).value || r[k]===$(k).value));
+  // Always compare the two latest seven-day windows, even in the 7-day chart.
+  const earliest = day(dateIndex(end)-13);
+  const filtered = data.rows.filter(r=>(r.day >= start || r.day >= earliest)
+    && filters.every(k=>!$(k).value || r[k]===$(k).value));
+  const rows = filtered.filter(r=>r.day>=start);
   for (const row of rows) {
     const rate = prices.get(row.model);
     row.cost = rate ? sum(fields,k=>row[k]*rate[k])/1e6 : null;
@@ -226,6 +314,7 @@ function draw() {
   $('ringNum').textContent = compact(n);
   $('ringText').textContent = 'Tokens';
   renderChart(rows,start);
+  renderWeekly(filtered);
   if (!data.shared) breakdown(rows,n);
 }
 
@@ -292,6 +381,7 @@ $('usd').onclick = ()=>{ dollars = true; draw(); };
 $('reset').onclick = ()=>{
   for (const el of document.querySelectorAll('select')) el.selectedIndex = 0;
   group = data.shared ? 'tool' : 'project';
+  weeklyGroup = group;
   dollars = false;
   draw();
 };

@@ -31,6 +31,16 @@ python3 agentcost.py --rates rates.json --json -o daily.json
 python3 agentcost.py --share -o team.html
 ~~~
 
+### What changed over the last seven days?
+
+The comparison below the trend chart uses the last date in the log and the six preceding calendar days. The previous period is the seven days immediately before that. Both periods stay fixed as you filter by tool, project or model, even if the chart shows only seven days. Dates follow the report’s local or UTC setting.
+
+Select **Project**, **Model** or **Tool** to see the three largest changes by absolute token count. In the sample, the latest seven days have 4,074,532 fewer recorded tokens (−44.8%). The largest drop comes from `atlas`, down 1,814,261. The panel always counts tokens, including unpriced models, even when the chart displays USD. Reduced reports show tools only.
+
+- Both periods need records for a difference. A missing day could mean inactivity or a gap in the logs. The report shows the percentage only when all 14 dates have matching records and the previous total is positive.
+- A source seen in only one period is labeled. Its recorded tokens contribute to the difference. The top three changes may not add up to the total.
+- In regular reports, possible repeated usage is flagged separately for each period. The final day may still be in progress.
+
 ### What would a different rate cost?
 
 1. Choose a project or model. Periods end on the latest date in the logs. Focus or tap any bar for detail.
@@ -72,9 +82,10 @@ Small reproducible log-format cases are especially useful. Please use invented v
 
 ~~~sh
 python3 -B -m unittest -v
+node --test test_weekly.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-The CLI embeds `report.css` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
 
 [MIT](LICENSE)

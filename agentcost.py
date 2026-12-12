@@ -457,6 +457,7 @@ def render(data):
         return Path(__file__).with_name(name).read_text(encoding="utf-8")
 
     template = asset("report.html").replace("/*STYLES*/", asset("report.css"))
+    template = template.replace("/*WEEKLY*/", asset("weekly.js"))
     template = template.replace("/*SCRIPT*/", asset("report.js"))
     payload = json.dumps(data, allow_nan=False).replace("<", r"\u003c")
     if template.count("/*DATA*/null") != 1:

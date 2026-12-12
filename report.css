@@ -61,3 +61,31 @@ fieldset b{grid-column:1/-1;overflow-wrap:anywhere}label{color:var(--muted);font
   fieldset{grid-template-columns:1fr 1fr}#detail{min-height:56px}
 }
 button:disabled{opacity:.5;cursor:not-allowed}
+#weekly{margin-bottom:14px}
+.week-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:26px;margin-top:14px}
+#weekDelta{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+#weekDelta strong{font-size:27px;letter-spacing:-.7px;line-height:1.25;overflow-wrap:anywhere}
+#weekDelta b{padding:2px 7px;background:#f0f3fa;border-radius:6px;font-size:13px}
+.week-period{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:13px}
+.week-period small,.week-source small{display:block;font-size:12px}
+.week-period b{overflow-wrap:anywhere;text-align:right}
+#weekDrivers{border-left:1px solid var(--line);padding-left:26px;min-width:0}
+#weekDrivers h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 5px}
+.week-source{display:grid;grid-template-columns:minmax(0,1fr) 1fr 105px;gap:12px;align-items:center;padding:6px 0;font-size:13px}
+.week-source div,.week-source b{overflow-wrap:anywhere}
+.week-source b{text-align:right}
+.up{color:#334fcd}.down{color:#077961}
+.week-track{background:#edf1f8;height:8px;position:relative;border-radius:5px}
+.week-track:before{content:"";height:16px;width:1px;position:absolute;top:-4px;left:50%;background:#b6c2d5}
+.week-track i{display:block;position:absolute;height:100%;background:currentColor}
+.week-track .down{right:50%;border-radius:5px 0 0 5px}
+.week-track .up{left:50%;border-radius:0 5px 5px 0}
+#weekNote:not(:empty){font-size:13px;margin-top:14px;color:#76480d;background:#fff5df;padding:8px 12px;border-radius:7px}
+@media(max-width:880px){
+  .week-grid{grid-template-columns:minmax(0,1fr);gap:15px}
+  #weekDrivers{border-left:none;padding:14px 0 0;border-top:1px solid var(--line)}
+}
+@media(max-width:580px){
+  #weekly{margin-bottom:8px}.week-source{grid-template-columns:minmax(0,1fr) 20% 82px;gap:7px;font-size:12px}
+  #weekDelta strong{font-size:23px}.week-period{font-size:12px}
+}
