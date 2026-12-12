@@ -9,6 +9,7 @@ import os
 import random
 import re
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 
@@ -64,6 +65,31 @@ def text(value):
     return value
 
 
+def ordinal(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+@dataclass(frozen=True)
+class CodexKey:
+    """Owner identity is separate from the evidence used to recover a fork."""
+
+    owner: str
+    epoch: int
+    marker: object
+    inherited: bool
+    source: str
+    # Different turns in a mixed prefix can have identical markers. Preserve
+    # those candidates until reconciliation. Outside a fork, keep the original
+    # per-session marker deduplication for repeated usage snapshots.
+    candidate_turn: str
+    turn: str = field(compare=False)
+    project: str = field(compare=False)
+    context: str = field(compare=False)
+    home: str = field(compare=False)
+    event: bytes = field(compare=False)
+    segment: int = field(compare=False)
+
+
 class CodexSession:
     """Track cumulative counters locally, deduplicate across files by session."""
 
@@ -74,6 +100,90 @@ class CodexSession:
         self.previous = None
         self.marker = None
         self.epoch = 0
+        self.owner_cwd = cwd
+        self.owner_meta = False
+        self.source = ""
+        self.source_cwd = ""
+        self.parent = ""
+        self.boundary = None
+        self.turn = ""
+        self.context = ""
+        self.in_prefix = False
+        self.segment = 0
+
+    def metadata(self, payload):
+        self.segment += 1
+        ident = text(payload.get("id") or payload.get("session_id"))
+        cwd = text(payload.get("cwd"))
+        if not self.owner_meta:
+            self.owner_meta = True
+            self.id = ident or self.id
+            self.owner_cwd = cwd
+            self.parent = text(payload.get("forked_from_id"))
+            self.boundary = ordinal(payload.get("subagent_history_start_ordinal"))
+        elif ident != self.id:
+            # Later metadata can describe a copied prefix. It never takes
+            # ownership of the file, even if no closing metadata is present.
+            self.source = ident or self.parent
+            self.source_cwd = cwd
+        else:
+            self.source = ""
+        self.cwd = cwd
+        self.model = self.turn = self.context = ""
+        self.previous = None
+
+    def advance(self, position):
+        if self.boundary is None or position is None:
+            return
+        inherited = position < self.boundary
+        if self.in_prefix and not inherited:
+            # Copied turn metadata and cumulative deltas must not leak past
+            # an explicit boundary, even if the child has no turn context.
+            self.source = self.model = self.turn = self.context = ""
+            self.cwd = self.owner_cwd
+            self.previous = self.marker = None
+            self.epoch = 0
+        self.in_prefix = inherited
+
+    def begin_turn(self, payload):
+        self.turn = text(payload.get("turn_id"))
+        self.model = text(payload.get("model"))
+        self.context = text(payload.get("cwd"))
+        self.cwd = self.context or self.cwd
+
+    def key(self, ident, obj, names):
+        owner, epoch, marker = ident
+        source = self.source
+        position = ordinal(obj.get("ordinal"))
+        inherited = False
+        cwd = self.cwd
+        if self.boundary is not None and position is not None:
+            # Compare persisted ordinals, never physical line numbers.
+            inherited = position < self.boundary
+            if inherited:
+                source = source or self.parent
+                cwd = self.context or self.source_cwd
+            else:
+                source = ""
+                cwd = self.context or self.owner_cwd
+        context = project(self.context, names) if self.context else ""
+        # A fallback fingerprint contains no chat content. Re-serialized
+        # events can acquire a new timestamp, so prefer a matching turn ID.
+        signature = json.dumps([obj["timestamp"], obj["payload"]], sort_keys=True)
+        return CodexKey(
+            owner,
+            epoch,
+            marker,
+            inherited,
+            source,
+            self.turn if source else "",
+            self.turn,
+            project(cwd, names),
+            context,
+            project(self.owner_cwd, names),
+            hashlib.sha256(signature.encode()).digest(),
+            self.segment,
+        )
 
     def sample(self, info, timestamp, stats):
         last = info.get("last_token_usage")
@@ -123,7 +233,67 @@ class CodexSession:
         return (self.id, self.epoch, marker), values
 
 
-def scan(handle, path, tool, records, stats, names, utc):
+def resolve_forks(records, stats):
+    """Reconcile candidate copies after collecting all owners, in either order."""
+    native = {}
+    candidates = []
+    for key, row in records.items():
+        tool, sample = key
+        if tool != "Codex":
+            continue
+        if sample.source or sample.inherited:
+            candidates.append((key, row))
+        else:
+            native[sample.owner, sample.epoch, sample.marker] = (sample, row)
+
+    ambiguous = 0
+    diverged = set()
+    for key, row in candidates:
+        _, sample = key
+        parent = native.get((sample.source, sample.epoch, sample.marker))
+        label = "Uncertain origin"
+        segment = (sample.owner, sample.segment, sample.source)
+        # A copied history is a prefix. Once a distinct child turn has been
+        # established, later records in this same segment belong to the child.
+        if segment in diverged and not sample.inherited:
+            label = sample.context or sample.home
+        elif parent is not None:
+            original, parent_row = parent
+            turns = bool(sample.turn and original.turn)
+            # No context-free fallback to equality of counters. Rewritten
+            # timestamps require a matching turn. Without turns, require the
+            # exact timestamp and payload as well as matching turn contexts.
+            if turns:
+                same_request = sample.turn == original.turn
+            else:
+                same_request = (
+                    sample.event == original.event
+                    and sample.project == original.project
+                    and (
+                        sample.inherited or (sample.context and sample.context == original.context)
+                    )
+                )
+            if same_request and row[-1] == parent_row[-1]:
+                del records[key]
+                stats["duplicates"] += 1
+                stats["replayed"] += 1
+                continue
+            # A new turn at the same cumulative position identifies an
+            # independent request. A cwd change alone cannot prove this.
+            if not sample.inherited and turns and sample.turn != original.turn:
+                diverged.add(segment)
+                label = sample.context or sample.home
+        if label == "Uncertain origin":
+            ambiguous += 1
+        day, tool, _, model, values = row
+        records[key] = (day, tool, label, model, values)
+    if ambiguous:
+        stats["ambiguous"] = ambiguous
+    else:
+        stats.pop("ambiguous", None)
+
+
+def scan(handle, path, tool, records, stats, names, utc, *, defer_forks=False):
     codex = tool == "Codex"
     session = CodexSession(str(path))
     for index, line in enumerate(handle):
@@ -140,12 +310,12 @@ def scan(handle, path, tool, records, stats, names, utc):
             if codex:
                 payload = obj.get("payload") or {}
                 if kind == "session_meta":
-                    ident = text(payload.get("id") or payload.get("session_id"))
-                    session = CodexSession(ident or str(path), text(payload.get("cwd")))
+                    session.metadata(payload)
                     continue
+                if kind in ("turn_context", "event_msg"):
+                    session.advance(ordinal(obj.get("ordinal")))
                 if kind == "turn_context":
-                    session.model = text(payload.get("model"))
-                    session.cwd = text(payload.get("cwd")) or session.cwd
+                    session.begin_turn(payload)
                     continue
                 if kind != "event_msg" or payload.get("type") != "token_count":
                     continue
@@ -153,7 +323,9 @@ def scan(handle, path, tool, records, stats, names, utc):
                 if sample is None:
                     continue
                 ident, values = sample
-                model, cwd = session.model, session.cwd
+                ident = session.key(ident, obj, names)
+                model = session.model
+                label = ident.project
             else:
                 if kind != "assistant":
                     continue
@@ -163,7 +335,7 @@ def scan(handle, path, tool, records, stats, names, utc):
                     stats["no_usage"] += 1
                     continue
                 model = text(msg.get("model"))
-                cwd = text(obj.get("cwd"))
+                label = project(text(obj.get("cwd")), names)
                 ident = text(msg.get("id") or obj.get("uuid")) or (str(path), index)
                 values = tokens(usage, False)
 
@@ -185,7 +357,7 @@ def scan(handle, path, tool, records, stats, names, utc):
                 # Claude stream fragments repeat the same message ID.
                 if codex or sum(records[key][-1]) >= sum(values):
                     continue
-            records[key] = (day, tool, project(cwd, names), model or "unknown", values)
+            records[key] = (day, tool, label, model or "unknown", values)
         except (
             ValueError,
             KeyError,
@@ -198,6 +370,8 @@ def scan(handle, path, tool, records, stats, names, utc):
             if codex:
                 session.previous = None
             stats["invalid"] += 1
+    if codex and not defer_forks:
+        resolve_forks(records, stats)
 
 
 def load(roots, names=False, utc=False):
@@ -214,9 +388,10 @@ def load(roots, names=False, utc=False):
             stats["files"] += 1
             try:
                 with path.open("rb") as handle:
-                    scan(handle, path, tool, records, stats, names, utc)
+                    scan(handle, path, tool, records, stats, names, utc, defer_forks=True)
             except OSError:
                 stats["unreadable"] += 1
+    resolve_forks(records, stats)
     return records.values(), stats
 
 
@@ -246,8 +421,8 @@ def aggregate(records, rates):
                 day=day, tool=tool, project=proj, model=model, calls=0, **dict.fromkeys(FIELDS, 0)
             ),
         )
-        for field, value in zip(FIELDS, values):
-            row[field] += value
+        for bucket, value in zip(FIELDS, values):
+            row[bucket] += value
         row["calls"] += 1
     for row in grouped.values():
         price = rates.get(row["model"])

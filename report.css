@@ -39,6 +39,7 @@ article:first-child small{color:#c6d1ea}article strong{display:block;font-size:c
 .record:first-child{border:0;color:var(--muted);font-size:12px;margin-top:12px}.record :first-child{text-align:left;overflow-wrap:anywhere}
 .meter{height:7px;border-radius:5px;background:#eef2fa}.meter i{display:block;height:100%;background:#6076e6;border-radius:5px}
 #note:not(:empty),#warning:not(:empty){background:#fff2d9;color:#7b490f;padding:10px 14px;border-radius:8px;margin:12px 0;font-size:13px}
+#note span{display:block}#note span+span{margin-top:5px}
 footer{padding:20px 0 34px}dialog{width:min(650px,94%);color:inherit;max-height:90vh}dialog::backdrop{background:#0c1c3d66}
 #explain{margin:10px 0 16px}#close{font-size:22px;line-height:1;padding:4px 8px}
 fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 18px;min-width:0;display:grid;gap:10px;grid-template-columns:repeat(4,1fr)}

@@ -27,6 +27,9 @@ let group = data.shared ? 'tool' : 'project';
 let dollars = false;
 let prices = new Map(Object.entries(data.rates || {}));
 const t = (en, cn) => zh ? cn : en;
+const projectOrigin = 'Uncertain origin';
+const displayValue = (key, value) =>
+  key === 'project' && value === projectOrigin ? t(projectOrigin, '来源未确定') : value;
 const labels = () => t(['Input','Cache read','Cache write','Output'],['普通输入','缓存读取','缓存写入','输出']);
 const dimension = key => ({
   tool:t('Tool','工具'), model:t('Model','模型'), project:t('Project','项目')
@@ -60,7 +63,7 @@ function initialize() {
     } else {
       select.setAttribute('aria-label',dimension(key));
       select.add(new Option(t('All '+dimension(key).toLowerCase()+'s','全部'+dimension(key)), ''));
-      for (const name of objects(key)) select.add(new Option(name,name));
+      for (const name of objects(key)) select.add(new Option(displayValue(key,name),name));
     }
     if (value) select.value = value;
     select.onchange = draw;
@@ -73,9 +76,12 @@ function initialize() {
   });
   const stats = data.stats || {};
   const omitted = (stats.invalid || 0) + (stats.no_usage || 0);
-  const info = data.demo ? t('Synthetic data.','演示使用合成数据。') :
+  let info = data.demo ? t('Synthetic data.','演示使用合成数据。') :
     t((stats.files||0)+' files · '+(stats.duplicates||0)+' duplicates · '+omitted+' skipped · '+(stats.unreadable||0)+' unreadable.',
       '扫描 '+(stats.files||0)+' 个文件，合并 '+(stats.duplicates||0)+' 条重复记录，跳过 '+omitted+' 条异常或空记录，无法读取 '+(stats.unreadable||0)+' 个文件。');
+  if (stats.replayed) info += t(
+    ' Duplicates include '+exact(stats.replayed)+' replayed Codex records.',
+    '其中包含 '+exact(stats.replayed)+' 条分支复制的 Codex 记录。');
   $('foot').textContent = t('Periods end on the latest log date. ','时间范围以最后一条日志为准。') +
     (data.shared ? t('Projects, models and prices omitted. Dates, tools and usage remain visible.','已移除项目、模型与价格，仍包含日期、工具及用量。') :
     info + t(' Estimates cover token rates only. The full dataset stays embedded when filtered.','估算仅包含 Token 费用。筛选不会删除报告内嵌的其他记录。'));
@@ -147,7 +153,7 @@ function breakdown(rows,n) {
   header.children[1].style.visibility = 'hidden';
   for (const [key,b] of [...buckets].sort((a,b)=>b[1].tokens-a[1].tokens)) {
     const line = add(list,'div','','record');
-    add(line,'b',key);
+    add(line,'b',displayValue(group,key));
     add(add(line,'div','','meter'),'i').style.width = pct(b.tokens,n);
     add(line,'span',compact(b.tokens)).title = exact(b.tokens);
     add(line,'span',pct(b.tokens,n));
@@ -192,10 +198,17 @@ function draw() {
     add(card,'strong',num);
     add(card,'small',hint);
   }
-  $('note').textContent = missing.length && !data.shared ?
+  const uncertain = sum(rows.filter(r=>r.project===projectOrigin),total);
+  const notices = [];
+  if (uncertain && !data.shared) notices.push(t(
+    'The total includes '+exact(uncertain)+' Codex tokens of uncertain origin. Some may repeat earlier usage. Filter by “Uncertain origin” to inspect them.',
+    '合计包含 '+exact(uncertain)+' 个来源未确定的 Codex Token，可能与分支前的用量重复。可选择“来源未确定”单独查看。'));
+  if (missing.length && !data.shared) notices.push(
     t('Missing rates for '+compact(n-priced)+' tokens. Edit rates to see the full estimate.',
       compact(n-priced)+' 个 Token 缺少费率。点击“调整费率”补齐后查看总额。') +
-    (priced ? t(' Priced subtotal: ',' 已定价部分合计 ')+money(estimate) : '') : '';
+    (priced ? t(' Priced subtotal: ',' 已定价部分合计 ')+money(estimate) : ''));
+  $('note').replaceChildren();
+  for (const message of notices) add($('note'),'span',message);
   let offset = 0;
   $('breakdown').replaceChildren();
   const slices = sums.map((v,i)=>{

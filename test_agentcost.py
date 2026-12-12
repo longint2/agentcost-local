@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import agentcost as ac
@@ -50,6 +51,28 @@ def assistant(out):
     }
 
 
+def meta(owner, **fields):
+    return {"type": "session_meta", "payload": {"id": owner, "cwd": "/" + owner, **fields}}
+
+
+def turn(name, cwd, **fields):
+    return {"type": "turn_context", "payload": {"turn_id": name, "cwd": "/" + cwd, **fields}}
+
+
+def fork():
+    prefix = [meta("A"), turn("one", "A"), event(110), turn("two", "A"), event(220)]
+    parent = [*prefix, turn("three", "A"), event(330)]
+    child = [meta("B", forked_from_id="A"), *prefix, turn("new", "B"), event(330)]
+    return parent, child
+
+
+def totals(records):
+    amounts = Counter()
+    for _, _, label, _, values in records:
+        amounts[label] += sum(values)
+    return dict(amounts)
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -76,6 +99,139 @@ class ReportTest(unittest.TestCase):
         self.assertEqual((row["day"], row["calls"], stats["duplicates"]), ("2026-12-02", 2, 4))
         self.assertEqual([row[f] for f in ac.FIELDS], [160, 40, 0, 20])
         self.assertIsNone(row["cost"])
+
+    def test_fork_direct_scan_both_orders(self):
+        parent, child = fork()
+        a = self.save("a.jsonl", *parent)
+        b = self.save("b.jsonl", *child)
+        for paths in ((a, b), (b, a)):
+            records, stats = {}, Counter()
+            for path in paths:
+                with path.open("rb") as handle:
+                    ac.scan(handle, path, "Codex", records, stats, False, True)
+            self.assertEqual(
+                totals(records.values()),
+                {ac.project("/A", False): 330, ac.project("/B", False): 110},
+            )
+            self.assertEqual(stats["replayed"], 2)
+            self.assertEqual(stats["ambiguous"], 0)
+
+    def test_fork_new_timestamps_and_duplicate_rollouts(self):
+        parent, child = fork()
+        for i in (3, 5):
+            child[i] = dict(child[i], timestamp="2026-12-05T00:00:00Z")
+        self.save("a-child.jsonl", *child)
+        self.save("b-child-copy.jsonl", *child)
+        self.save("c-parent.jsonl", *parent)
+        self.save("d-parent-copy.jsonl", *parent)
+        records, stats = ac.load([("Codex", self.root)], names=True, utc=True)
+        self.assertEqual(
+            totals(records), {ac.project("/A", True): 330, ac.project("/B", True): 110}
+        )
+        self.assertEqual({r[0] for r in records}, {"2026-12-02"})
+        self.assertEqual((stats["replayed"], stats["duplicates"]), (2, 8))
+
+    def test_fork_divergence_continues_beyond_parent_log(self):
+        parent, child = fork()
+        self.save(
+            "b.jsonl", *child, turn("four", "B"), event(440), turn("five", "next"), event(550)
+        )
+        self.save("z-parent.jsonl", *parent)
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(
+            totals(records),
+            {
+                ac.project("/A", False): 330,
+                ac.project("/B", False): 220,
+                ac.project("/next", False): 110,
+            },
+        )
+        self.assertEqual(stats["ambiguous"], 0)
+
+    def test_fork_single_metadata_is_not_a_replay(self):
+        for owner in ("B", "C"):
+            self.save(owner + ".jsonl", meta(owner, forked_from_id="A"), event(110))
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(
+            totals(records), {ac.project("/B", False): 110, ac.project("/C", False): 110}
+        )
+        self.assertEqual(stats["ambiguous"], 0)
+
+    def test_fork_without_a_matching_source(self):
+        _, child = fork()
+        self.save("b.jsonl", *child)
+        self.save("copy.jsonl", *child)
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(totals(records), {"Uncertain origin": 330})
+        self.assertEqual((stats["ambiguous"], stats["replayed"]), (3, 0))
+        shared = ac.report(records, stats, {}, shared=True)
+        self.assertNotIn("stats", shared)
+        self.assertNotIn("Uncertain origin", json.dumps(shared))
+
+    def test_fork_counter_alone_cannot_prove_replay(self):
+        self.save("a.jsonl", meta("A"), event(110))
+        self.save("b.jsonl", meta("B"), meta("A"), event(110))
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(totals(records), {ac.project("/A", False): 110, "Uncertain origin": 110})
+        self.assertEqual((stats["ambiguous"], stats["duplicates"]), (1, 0))
+
+    def test_fork_without_turn_ids_requires_matching_context(self):
+        prefix = [meta("A"), turn(None, "A"), event(110)]
+        self.save("a.jsonl", *prefix, event(220))
+        self.save("b.jsonl", meta("B"), *prefix, turn(None, "B"), event(220))
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(totals(records), {ac.project("/A", False): 220, "Uncertain origin": 110})
+        self.assertEqual((stats["ambiguous"], stats["replayed"]), (1, 1))
+
+    def test_fork_explicit_ordinal_uses_stored_position(self):
+        self.save("a.jsonl", meta("A"), turn("old", "A"), event(110))
+        self.save(
+            "b.jsonl",
+            meta("B", subagent_history_start_ordinal=710, forked_from_id="A"),
+            meta("A"),
+            turn("old", "A"),
+            dict(event(110), ordinal=709),
+            dict(event(110), ordinal=710),
+        )
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(
+            totals(records), {ac.project("/A", False): 110, ac.project("/B", False): 110}
+        )
+        self.assertEqual((stats["ambiguous"], stats["replayed"]), (0, 1))
+
+    def test_explicit_inheritance_without_parent_remains_visible(self):
+        for owner in ("B", "C"):
+            self.save(
+                owner + ".jsonl",
+                meta(owner, subagent_history_start_ordinal=710, forked_from_id="A"),
+                meta("A"),
+                turn("old", "A"),
+                dict(event(110), ordinal=709),
+                dict(event(220), ordinal=710),
+            )
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(
+            totals(records),
+            {ac.project("/B", False): 110, ac.project("/C", False): 110, "Uncertain origin": 220},
+        )
+        self.assertEqual(stats["ambiguous"], 2)
+
+    def test_fork_changed_count_with_same_turn_is_not_a_copy(self):
+        parent, child = fork()
+        child[3] = event(110, 99)
+        self.save("a.jsonl", *parent)
+        self.save("b.jsonl", *child)
+        records, stats = ac.load([("Codex", self.root)])
+        self.assertEqual((stats["ambiguous"], stats["replayed"]), (1, 1))
+        self.assertEqual(totals(records)["Uncertain origin"], 109)
+
+    def test_fork_same_project_new_turn_charged_again(self):
+        parent, child = fork()
+        child[-2] = turn("independent", "A")
+        self.save("a.jsonl", *parent)
+        self.save("b.jsonl", *child)
+        records, _ = ac.load([("Codex", self.root)])
+        self.assertEqual(totals(records), {ac.project("/A", False): 440})
 
     def test_claude_streamed_parts_pricing_privacy(self):
         path = self.save("claude.jsonl", assistant(5), assistant(12), assistant(3))
