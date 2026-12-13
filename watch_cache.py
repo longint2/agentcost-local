@@ -80,7 +80,11 @@ def _read(tool, path):
         version = _version(before)
         records, stats = {}, Counter()
         with open(path, "rb", opener=_open_log) as handle:
-            if _version(os.fstat(handle.fileno())) != version:
+            opened = os.fstat(handle.fileno())
+            # Path and descriptor timestamps (notably Windows st_ctime)
+            # may use different conventions. Verify identity across APIs,
+            # then compare the two versions from each API independently.
+            if not os.path.samestat(before, opened) or opened.st_size != before.st_size:
                 continue
             scan(
                 _lines(handle, before.st_size),
@@ -95,7 +99,7 @@ def _read(tool, path):
             )
             after = os.fstat(handle.fileno())
         current = path.lstat()
-        if _version(after) == version == _version(current):
+        if _version(after) == _version(opened) and _version(current) == version:
             return _Snapshot(version, records, stats)
     # Skip a racing file for this refresh only. Never reuse an older snapshot
     # as if the file were current, or cache a partial read under a newer stat.

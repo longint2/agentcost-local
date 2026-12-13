@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import agentcost
 import watch_cache
@@ -149,6 +149,25 @@ class WatchCacheTest(unittest.TestCase):
         self.assertEqual([row[1] for row in rows], ["Codex", "Claude Code"])
         self.assertEqual(stats, Counter(files=2))
         self.assertEqual(cache.refresh(), (rows, stats))
+
+    def test_descriptor_and_path_can_report_different_change_times(self):
+        self.save("a.jsonl", meta("A"), event(110))
+        fstat = os.fstat
+
+        def different_clock(fd):
+            info = fstat(fd)
+            return Mock(
+                st_dev=info.st_dev,
+                st_ino=info.st_ino,
+                st_size=info.st_size,
+                st_mtime_ns=info.st_mtime_ns,
+                st_ctime_ns=info.st_ctime_ns + 123,
+            )
+
+        with patch.object(watch_cache.os, "fstat", side_effect=different_clock):
+            rows, stats = self.cache.refresh()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(stats, Counter(files=1))
 
     def test_concurrent_append_retries_without_counting_partial_read(self):
         path = self.save("a.jsonl", meta("A"), event(110))
