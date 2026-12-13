@@ -89,3 +89,35 @@ button:disabled{opacity:.5;cursor:not-allowed}
   #weekly{margin-bottom:8px}.week-source{grid-template-columns:minmax(0,1fr) 20% 82px;gap:7px;font-size:12px}
   #weekDelta strong{font-size:23px}.week-period{font-size:12px}
 }
+#budget{margin-top:14px;padding:14px 22px;--meter:#3761cc}
+#budget[data-state=off]{padding:10px 18px;background:#f9faff;box-shadow:none}
+.budget-label{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;flex:1;min-width:140px}
+#budgetTitle{font-size:15px}
+#budgetStatus{color:var(--meter);font-size:13px;font-weight:600}
+#budget[data-state=off] #budgetStatus{color:var(--muted);font-weight:400}
+#budget:is([data-state=partial],[data-state=unknown],[data-state=near]){--meter:#98560b}
+#budget:is([data-state=reached],[data-state=over]){--meter:#b03638}
+#openBudget{font-size:13px;padding:6px 12px;font-weight:600;color:var(--accent)}
+#budgetInfo,#editorScope{overflow-wrap:anywhere}
+.budget-amounts{margin-top:9px;gap:4px 12px}
+.budget-amounts span{font-weight:600;color:var(--meter)}
+.balance{color:var(--meter)}
+.budget-meter{height:9px;background:#e7ebf4;position:relative;border-radius:5px;margin:10px 0}
+.budget-meter:after{content:'';position:absolute;left:80%;top:-3px;height:15px;border-left:2px solid #192946;box-shadow:-1px 0 white}
+.budget-meter i{display:block;height:100%;background:var(--meter);border-radius:5px}
+#budgetInfo small{display:block;margin-top:6px;text-wrap:pretty}
+.budget-gaps,#limitError{color:#8e4900}
+#budgetEditor{width:min(455px,94%)}
+#editorScope,#limitHelp,#limitError{margin:10px 0 16px;font-size:13px}
+#editorScope,#limitHelp{color:var(--muted)}
+#limit{font-size:18px}
+#limitError:empty{display:none}
+#saveBudget{margin-left:auto}
+#cancelBudget{font-size:20px;padding:2px 9px}
+@media(max-width:580px){
+  #budget,#budget[data-state=off]{margin-top:8px;padding:12px 14px}
+  .budget-label{gap:2px 12px}#budgetStatus,#budgetInfo small{font-size:12px}
+  #budget[data-state=off] #budgetStatus{display:none}
+  #budgetEditor button{padding:7px 9px;font-size:13px}
+  .budget-amounts{font-size:13px}
+}

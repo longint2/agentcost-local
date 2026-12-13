@@ -284,6 +284,15 @@ class ReportTest(unittest.TestCase):
             self.assertIn('id="weekly"', html)
             self.assertNotIn("<script src=", html)
 
+    def test_budget_is_embedded_and_opt_in(self):
+        for shared in (False, True):
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            self.assertNotIn("/*BUDGET*/", html)
+            self.assertEqual(html.count("function checkBudget("), 1)
+            self.assertIn('id="budget" hidden', html)
+            self.assertIn('id="budgetEditor"', html)
+            self.assertNotIn("localStorage", html)
+
     def test_report_is_exclusive(self):
         path = self.root / "report.json"
         cmd = [sys.executable, "-B", ac.__file__, "--demo", "--json", "-o", str(path)]

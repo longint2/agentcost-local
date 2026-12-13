@@ -17,7 +17,12 @@ const total = row => sum(fields, k => row[k]);
 const compactFormat = new Intl.NumberFormat('en', {notation:'compact', maximumFractionDigits:2});
 const compact = n => compactFormat.format(n);
 const exact = n => n.toLocaleString('en-US');
-const money = n => n > 0 && n < .01 ? '<$0.01' : '$' + n.toFixed(2);
+const usdCents = cents => '$'+Math.floor(cents/100)+'.'+String(cents%100).padStart(2,'0');
+const money = n => {
+  const cents = costCents(n);
+  if (!Number.isSafeInteger(cents)) return '—';
+  return n > 0 && cents === 0 ? '<$0.01' : usdCents(cents);
+};
 const pct = (n,d) => d ? (100*n/d).toFixed(1) + '%' : '—';
 const day = n => new Date(n*86400000).toISOString().slice(0,10);
 const dateIndex = s => Date.parse(s) / 86400000;
@@ -25,6 +30,7 @@ const end = data.rows[data.rows.length - 1].day;
 let zh = navigator.language.startsWith('zh');
 let group = data.shared ? 'tool' : 'project';
 let dollars = false;
+let budgetCents = null;
 let weeklyGroup = data.shared ? 'tool' : 'project';
 const weeklyButtons = {project:'weekProject', model:'weekModel', tool:'weekTool'};
 let prices = new Map(Object.entries(data.rates || {}));
@@ -44,6 +50,11 @@ function initialize() {
     badge:data.shared ? t('Reduced report','精简分享版') :
       data.demo ? t('Demo · fictional rates','合成演示 · 虚构费率') : t('Offline snapshot','本地快照'),
     reset:t('Reset','重置'),edit:t('Edit rates','调整费率'),
+    budgetTitle:t('USD budget','美元预算'),budgetHeading:t('Budget for this selection','当前筛选范围的预算'),
+    limitLabel:t('Amount in USD','预算金额（美元）'),clearBudget:t('Clear budget','清除预算'),
+    saveBudget:t('Apply budget','应用预算'),
+    limitHelp:t('One amount follows your filters and current rates. Warnings start at 80%. This offline snapshot cannot track your bill or send alerts. Reloading clears the amount.',
+      '同一预算随筛选条件与费率重新计算，达到 80% 时在页面内提醒。离线快照不会联网、监控账单或发送通知。刷新后清除预算。'),
     vol:'Tokens',usd:'USD',mix:t('Token mix','Token 构成'),split:t('Breakdown','用量明细'),
     ratesTitle:t('Model rates','模型费率'), apply:t('Apply','应用'),download:t('Save rates.json','保存 rates.json'),
     explain:t('USD per million tokens. Leave a whole row blank for unknown rates. Changes last until reload. Save the file and use --rates to reuse your settings.',
@@ -55,6 +66,8 @@ function initialize() {
   }
   $('weekTitle').textContent = t('Last 7 days vs previous 7 · Tokens','最近 7 天与前 7 天 · Token');
   $('weekGroup').hidden = data.shared;
+  $('budget').hidden = data.shared;
+  $('cancelBudget').setAttribute('aria-label',t('Cancel','取消'));
   for (const [key,id] of Object.entries(weeklyButtons)) {
     copy[id] = dimension(key);
     $(id).onclick = () => { weeklyGroup = key; draw(); };
@@ -245,6 +258,101 @@ function renderWeekly(filtered) {
   $('weekNote').textContent = notes.join(' ');
 }
 
+function budgetScope() {
+  const names = filters.map(k => $(k).selectedOptions[0].textContent);
+  return [$('dates').textContent,...names].join(' · ');
+}
+
+function renderBudget(rows, days) {
+  if (data.shared) return;
+  const panel = $('budget'), info = $('budgetInfo');
+  info.replaceChildren();
+  $('openBudget').textContent = budgetCents === null
+    ? t('Set budget','设置预算') : t('Edit budget','调整预算');
+  if (budgetCents === null) {
+    panel.dataset.state = 'off';
+    $('budgetStatus').textContent = t('Optional · compare this selection with a spending limit',
+      '可选 · 对照预算查看当前筛选范围的估算费用');
+    return;
+  }
+  const result = checkBudget(budgetCents,rows,days,data.stats);
+  const {state,cents,remaining,ratio,gaps} = result;
+  const incomplete = gaps.length > 0;
+  panel.dataset.state = state;
+  const states = {
+    over:t('Estimate above budget','估算超出预算'), reached:t('Budget reached','已达预算'),
+    near:t('80% threshold reached','已达 80% 提醒线'), below:t('Current estimate','当前估算'),
+    partial:t('Incomplete estimate','估算不完整'), unknown:t('Estimate unavailable','暂无法估算')
+  };
+  $('budgetStatus').textContent = states[state];
+  const amounts = add(info,'div','','row budget-amounts');
+  const actual = cents === null ? '—' : result.underCent ? '<$0.01' : usdCents(cents);
+  const label = incomplete ? t('Recorded subtotal','已计价小计') : t('Estimated','估算费用');
+  const used = add(amounts,'div',label+' ');
+  add(used,'b',actual+' / '+usdCents(budgetCents));
+  if (ratio !== null) {
+    const percent = Math.floor((ratio + Number.EPSILON * ratio)*1000)/10;
+    const value = result.underCent ? null : cents > 0 && percent < .1 ? '<0.1' : percent.toFixed(1);
+    if (value !== null) add(used,'span',' · '+value+'%');
+  }
+  const balance = remaining === null ? t('Remaining unknown','余额未知') :
+    remaining < 0 ? t(usdCents(-remaining)+' over', '超出 '+usdCents(-remaining)) :
+    remaining === 0 ? t('Limit reached','达到预算上限') :
+    t(usdCents(remaining)+' remaining','剩余 '+usdCents(remaining));
+  add(amounts,'b',balance,'balance');
+  if (ratio !== null) {
+    const meter = add(info,'div','','budget-meter');
+    meter.setAttribute('aria-hidden','true');
+    add(meter,'i').style.width = Math.min(100,100*ratio)+'%';
+  }
+  add(info,'small',budgetScope(),'budget-scope');
+  const reason = {
+    empty:t('No matching usage records.','筛选范围内没有记录。'),
+    rates:t('Some model rates are missing.','部分模型缺少费率。'),
+    dates:t('Matching records on '+result.days+' of '+days+' days. Other days may be idle or missing logs.',
+      days+' 天中有 '+result.days+' 天有匹配记录，其他日期可能未使用或缺少日志。'),
+    scan:t('Some files or samples were skipped during scanning.','扫描时有文件或样本被跳过。'),
+    uncertain:t('Some usage may be repeated in forked sessions.','分支中可能包含重复用量。'),
+    range:t('Check rates. Total is out of range.','合计超出范围，请检查费率。')
+  };
+  if (incomplete) add(info,'small',gaps.map(g=>reason[g]).join(' '),'budget-gaps');
+  add(info,'small',t('Offline estimate only. No bill monitoring or notifications.',
+    '仅供离线估算，不联网、不监控账单、不发送通知。'),'budget-disclaimer');
+}
+
+$('openBudget').onclick = () => {
+  if (data.shared) return;
+  $('limit').value = budgetCents === null ? '' : usdCents(budgetCents).slice(1);
+  $('limit').removeAttribute('aria-invalid');
+  $('limitError').textContent = '';
+  $('clearBudget').hidden = budgetCents === null;
+  $('editorScope').textContent = budgetScope();
+  $('budgetEditor').showModal();
+  $('limit').select();
+};
+$('cancelBudget').onclick = () => $('budgetEditor').close();
+$('clearBudget').onclick = () => {
+  budgetCents = null;
+  $('limit').value = '';
+  $('budgetEditor').close();
+  draw();
+};
+$('budgetForm').onsubmit = event => {
+  event.preventDefault();
+  if (data.shared) return;
+  const limit = parseBudget($('limit').value);
+  if (limit === null) {
+    $('limitError').textContent = t('Enter a positive USD amount with up to two decimals, such as 50.00.',
+      '请输入大于零的美元金额，最多两位小数，例如 50.00。');
+    $('limit').setAttribute('aria-invalid','true');
+    $('limit').focus();
+    return;
+  }
+  budgetCents = limit;
+  $('budgetEditor').close();
+  draw();
+};
+
 function draw() {
   const days = Number($('days').value);
   const start = days ? day(dateIndex(end)-days+1) : data.rows[0].day;
@@ -313,6 +421,7 @@ function draw() {
   document.querySelector('.ring').style.background = n ? 'conic-gradient('+slices.join(',')+')' : '#edf0f5';
   $('ringNum').textContent = compact(n);
   $('ringText').textContent = 'Tokens';
+  renderBudget(rows,dateIndex(end)-dateIndex(start)+1);
   renderChart(rows,start);
   renderWeekly(filtered);
   if (!data.shared) breakdown(rows,n);

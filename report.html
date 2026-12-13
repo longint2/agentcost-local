@@ -18,6 +18,13 @@
   </div>
   <div id="cards"></div>
   <p id="note" role="status"></p>
+  <section id="budget" hidden aria-labelledby="budgetTitle">
+    <div class="row">
+      <div class="budget-label"><h2 id="budgetTitle"></h2><span id="budgetStatus"></span></div>
+      <button id="openBudget" aria-haspopup="dialog"></button>
+    </div>
+    <div id="budgetInfo" role="status"></div>
+  </section>
   <div class="panels">
     <section>
       <div class="row"><h2 id="trend"></h2><div class="switch"><button id="vol"></button><button id="usd"></button></div></div>
@@ -61,8 +68,22 @@
     <div class="row"><button type="button" id="download"></button><button id="apply" class="primary"></button></div>
   </form>
 </dialog>
+<dialog id="budgetEditor" aria-labelledby="budgetHeading">
+  <form id="budgetForm" novalidate>
+    <div class="row"><h2 id="budgetHeading"></h2><button type="button" id="cancelBudget">×</button></div>
+    <p id="editorScope"></p>
+    <label for="limit" id="limitLabel"></label>
+    <input id="limit" inputmode="decimal" autocomplete="off" placeholder="50.00"
+           aria-describedby="limitHelp limitError" autofocus>
+    <p id="limitError" role="alert"></p>
+    <p id="limitHelp"></p>
+    <div class="row"><button type="button" id="clearBudget"></button>
+      <button id="saveBudget" class="primary"></button></div>
+  </form>
+</dialog>
 <script>
 const data = /*DATA*/null;
+/*BUDGET*/
 /*WEEKLY*/
 /*SCRIPT*/
 </script>

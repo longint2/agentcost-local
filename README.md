@@ -2,11 +2,11 @@
 
 [简体中文](README.zh-CN.md) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
-**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Explore the numbers, adjust rates and export a smaller report to share.
+**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Compare weekly usage, check your estimate against a budget and export a smaller report to share.
 
 Python 3.9+ · Standard library only · No account or API keys · English and Chinese
 
-![Dashboard with synthetic token counts, prices, daily activity and project shares](docs/preview.png)
+![Dashboard showing the optional $50 budget applied to synthetic usage at fictional rates](docs/preview.png)
 
 ## Start with sample data
 
@@ -30,6 +30,16 @@ python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
 python3 agentcost.py --rates rates.json --json -o daily.json
 python3 agentcost.py --share -o team.html
 ~~~
+
+### Check a USD budget
+
+Select **Set budget**, enter an amount such as `50.00` and apply it. The demo estimates **$45.50** at its fictional rates, so a $50 budget shows **91% used** and **$4.50 remaining**. A warning appears at 80%. At 100% the panel marks the limit reached. Above it you see the estimated overage.
+
+- One amount follows the selected dates, tool, project, model and current rates. Try a different filter to recalculate against that same amount. Totals are rounded to cents after summing the selected records.
+- If rates are missing, the panel shows only the priced subtotal when available. A positive balance is withheld for incomplete pricing, days without matches, uncertain origins, or skipped samples or files in the scan. Inactivity and missing logs can look alike. An observed subtotal can still trigger a warning.
+- Choose **Edit budget** to adjust or clear it. Resetting filters retains it. Reloading the page clears it. The amount stays in memory and is excluded from saved rates. Reduced reports hide the feature.
+
+The report checks an offline snapshot. It cannot query your bill, predict future costs, send alerts or stop spending.
 
 ### What changed over the last seven days?
 
@@ -82,10 +92,10 @@ Small reproducible log-format cases are especially useful. Please use invented v
 
 ~~~sh
 python3 -B -m unittest -v
-node --test test_weekly.js
+node --test test_weekly.js test_budget.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `budget.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
 
 [MIT](LICENSE)

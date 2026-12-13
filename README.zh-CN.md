@@ -2,7 +2,7 @@
 
 [English](README.md) · [下载离线演示](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [下载完整工具](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
-想知道这周哪个项目用的 Token 最多，换一套费率又要多少钱？AgentCost Local 把 Codex 和 Claude Code 的本地用量整理成一个独立 HTML 文件，支持离线分析、调整单价和生成精简分享版。
+想知道这周哪个项目用的 Token 最多，换一套费率又要多少钱？AgentCost Local 把 Codex 和 Claude Code 的本地用量整理成一个独立 HTML 文件，支持离线分析、调整单价、预算提醒和生成精简分享版。
 
 只需 Python 3.9 或更高版本，无需安装依赖、登录或填写 API 密钥。
 
@@ -26,6 +26,16 @@ python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
 python3 agentcost.py --rates rates.json --json -o daily.json
 python3 agentcost.py --share -o team.html
 ~~~
+
+## 对照预算看估算费用
+
+点击“设置预算”，输入美元金额并应用。以合成演示为例，输入 `50.00`，按虚构费率估算的费用是 **45.50 美元**，预算使用率为 **91%**，剩余 **4.50 美元**。达到 80% 时页面会提醒，达到 100% 会标明已达上限，超出后会列出超出金额。
+
+- 同一笔预算随日期、工具、项目、模型和费率重新计算。切换到某个项目，即可用相同的金额对照该项目的估算费用。先合计，再四舍五入到美分。
+- 缺少费率时，只列出可以估算的部分。选区内有未定价模型、无匹配记录的日期或来源未确定的用量，或扫描时有样本或文件被跳过，面板都不会显示正数余额。无记录也可能是当天没有使用。若已计价小计达到提醒线，仍会提示。
+- 点击“调整预算”可以修改或清除金额。重置筛选不会清除预算，刷新页面后预算自动清除。金额只保留在当前页面内存，不写入费率文件。精简分享版隐藏预算功能。
+
+预算仅用于核对离线快照。报告不会联网查询真实账单、预测费用、发送通知或阻止继续消费。
 
 ## 最近 7 天的用量为什么变了？
 
@@ -59,7 +69,7 @@ python3 agentcost.py --share -o team.html
 
 ~~~sh
 python3 -B -m unittest -v
-node --test test_weekly.js
+node --test test_weekly.js test_budget.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
