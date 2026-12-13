@@ -1,6 +1,6 @@
 # AgentCost Local
 
-[English](README.md) · [下载离线演示](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [下载完整工具](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
+[English](README.md) · [在线体验](https://longint2.github.io/agentcost-local/) · [下载离线演示](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [下载完整工具](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
 想知道这周哪个项目用的 Token 最多，换一套费率又要多少钱？AgentCost Local 把 Codex 和 Claude Code 的本地用量整理成一个独立 HTML 文件，支持离线查看费用突增、对比每周开销、试算模型费用、设置预算和生成精简分享版。
 
@@ -98,6 +98,7 @@ python3 -B agentcost.py --watch --once --json
 
 - Codex 优先读取单次用量，按会话与累计数去重。只有累计计数时，第一条作为基线，后续计算有效增量。缓存从普通输入中扣除，输出已含推理时不重复累计。
 - Codex 分支日志以首条会话元数据识别当前会话。后面的元数据可能来自复制的历史。工具结合日志标明的分界、轮次 ID 或事件及上下文信息核对重复记录。假设分支前 A 用了 220 个 Token，之后 A 和 B 各新增 110 个，两边的累计值虽然都到 330，实际应计 A 330、B 110。
+- 分支还可以继续产生分支。受 [blucca 的双会话案例](https://github.com/openai/codex/discussions/67419#discussioncomment-20337437)启发，我们增加了三层测试。A 先使用 220 个 Token，B 从 A 分出后两边各新增 110 个，C 再复制 B 并新增 110 个。总计应为 **550**。识别 C 复制的 B 请求时，会核对直接父会话、来源、计数周期、累计位置、轮次 ID 和四类用量。用量冲突时保留记录并提示来源未确定。
 - 缺少父日志等情况可能导致部分记录无法可靠归属。这些记录仍计入总量，可能导致估算偏高。分享前可在项目筛选框选“来源未确定”查看。普通 JSON 报告中的 `stats.replayed` 表示重复记录中已确认的分支副本数，已包含在 `stats.duplicates` 内。`stats.ambiguous` 是来源未确定的记录数。零值字段可能省略，精简分享版不包含这些诊断信息。
 - Claude Code 按助手消息 ID 合并流式记录，取 Token 总数最大的片段。缺少 ID 时用事件 UUID 或文件和行号。输入缓存读取占比以全部输入为分母，环形图以含输出的所有 Token 为分母。
 - “用量记录”是去重后的有效记录数。日志缺失、格式变更或会话分支复制都可能影响统计。
@@ -112,6 +113,6 @@ node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-仅运行 JavaScript 测试时需要 Node.js。欢迎提供虚构的最小日志、预期的四类 Token 计数和测试。模板修改后请重新生成合成演示，CI 会检查内容一致性。
+仅运行 JavaScript 测试时需要 Node.js。可通过[计数问题反馈表](https://github.com/longint2/agentcost-local/issues/new?template=usage.yml)提交虚构的最小日志、预期的四类 Token 计数和测试。模板修改后请重新生成合成演示，CI 会检查内容一致性。
 
 [MIT 许可证](LICENSE)

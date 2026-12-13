@@ -7,3 +7,4 @@ __pycache__/
 !rates.demo.json
 *.jsonl
 .DS_Store
+!demo-nav.html

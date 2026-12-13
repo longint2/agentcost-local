@@ -1,6 +1,6 @@
 # AgentCost Local
 
-[简体中文](README.zh-CN.md) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
+[简体中文](README.zh-CN.md) · [Try in your browser](https://longint2.github.io/agentcost-local/) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
 **Which project used the most tokens this week? What would that usage cost at your rates?** Watch local Codex and Claude Code usage in a terminal or the macOS menu bar, then explore it in one offline HTML report. Spot daily cost spikes, compare weekly spending, try other model rates and check a budget before sharing a reduced report.
 
@@ -120,6 +120,7 @@ Reports embed all rows in the file. Filtering only changes the view. Directory h
 
 - **Codex** uses the last usage sample, deduplicated by session and cumulative token count. When only full cumulative counters are available, the first sample sets a baseline and later deltas count. Cached input is subtracted from ordinary input. Reasoning tokens already inside output are counted once.
 - **Codex forks** keep the first session ID as the file owner. Later metadata can belong to copied history. The scanner checks recorded boundaries and compares candidate replays against the original session using turn IDs or matching event and context data. Two new turns can reach the same cumulative count independently. For example, if A used 220 tokens before a fork and A and B each use another 110, the expected split is A 330, B 110.
+- **Nested forks** can copy more than one session header. In the [regression test](test_agentcost.py), A uses 220 tokens before B forks. A and B each add 110. C copies B and adds 110. The result is **550** across three projects. A replay of B's request in C needs evidence of the direct parent, the same source, counter epoch, position, turn ID and all four usage counts. Conflicting usage stays visible as uncertain. Thanks to [blucca’s two-session example](https://github.com/openai/codex/discussions/67419#discussioncomment-20337437) for inspiring this test.
 - **Uncertain origin** includes samples the scanner cannot reliably attribute, for example when the parent log is missing. They remain in totals and can inflate estimates. Filter by this project to inspect them before sharing. In regular JSON reports, `stats.replayed` counts confirmed copies within `stats.duplicates`, and `stats.ambiguous` counts unresolved samples. Zero counters may be absent. Reduced reports omit these diagnostics.
 - **Claude Code** keeps the largest token total for each assistant message ID. It falls back to the event UUID or file and line. Cache reads and writes have separate counters.
 - **Cache read share** divides cache reads by all input categories. The ring shows shares of all tokens, including output. Usage records count deduplicated observations. They may differ from the number of prompts.
@@ -127,7 +128,7 @@ Reports embed all rows in the file. Filtering only changes the view. Directory h
 
 ## Contribute
 
-Small reproducible log-format cases are especially useful. Please use invented values only. Include the expected four token counts and a regression test. Never attach raw session logs or personal reports.
+[Report a counting issue with invented data](https://github.com/longint2/agentcost-local/issues/new?template=usage.yml). Small reproducible log-format cases are especially useful. Please use invented values only. Include the expected four token counts and a regression test. Never attach raw session logs or personal reports.
 
 ~~~sh
 python3 -B -m unittest -v
@@ -135,6 +136,6 @@ node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `budget.js`, `pricing.js`, `spikes.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+Node.js is only needed for the JavaScript tests. The full synthetic demo also uses `demo-nav.html`. The CLI embeds `report.css`, `budget.js`, `pricing.js`, `spikes.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
 
 [MIT](LICENSE)

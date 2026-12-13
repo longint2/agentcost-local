@@ -1,0 +1,42 @@
+name: Report a counting issue / 反馈计数问题
+description: Share an invented example of a token or cost mismatch. 请仅使用虚构样本。
+title: "[Usage] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Never attach transcripts, personal reports, account details, API keys or original log files.
+        这里公开可见。请勿上传原始日志、个人报告、聊天内容、账号或密钥。
+  - type: input
+    id: version
+    attributes:
+      label: AgentCost version and OS / 版本和系统
+      placeholder: v0.5.1, macOS
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Source / 来源
+      options:
+        - Codex
+        - Claude Code
+        - Both / 两者
+        - Synthetic demo / 合成演示
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Invented example or steps / 虚构样本或复现步骤
+      description: Use A, B and C for sessions and made-up token counts. Include the view, filters and timezone if relevant.
+      placeholder: A uses 220 tokens. B copies A and uses 110 more. C copies B and adds another 110.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed values / 预期值和实际值
+      description: Include a project split if possible. 如有可能，请按项目列出差异。
+    validations:
+      required: true

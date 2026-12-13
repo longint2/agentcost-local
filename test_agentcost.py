@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from collections import Counter
+from itertools import permutations
 from pathlib import Path
 
 import agentcost as ac
@@ -115,6 +116,41 @@ class ReportTest(unittest.TestCase):
             )
             self.assertEqual(stats["replayed"], 2)
             self.assertEqual(stats["ambiguous"], 0)
+
+    def test_nested_fork_replays_parent_once_in_every_file_order(self):
+        a, b = fork()
+        c = [meta("C", forked_from_id="B"), *b, turn("third", "C"), event(440)]
+        # Copied B has the same new turn but an independently written timestamp.
+        c[-3] = dict(c[-3], timestamp="2026-12-05T00:00:00Z")
+        expected = {ac.project("/" + name, False): n for name, n in zip("ABC", (330, 110, 110))}
+        for order in permutations([a, b, c]):
+            for name, events in zip("abc", order):
+                self.save(name + ".jsonl", *events)
+            rows, stats = ac.load([("Codex", self.root)], utc=True)
+            self.assertEqual(totals(rows), expected)
+            self.assertEqual(stats["replayed"], 5)
+            self.assertEqual(stats["ambiguous"], 0)
+            self.assertEqual({row[0] for row in rows}, {"2026-12-02"})
+
+    def test_nested_fork_independent_turn_at_same_counter_survives(self):
+        a, b = fork()
+        c = [meta("C", forked_from_id="B"), *b[:-2], turn("other", "C"), event(330)]
+        for name, events in zip("abc", [a, b, c]):
+            self.save(name + ".jsonl", *events)
+        rows, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(sum(totals(rows).values()), 550)
+        self.assertEqual(totals(rows)[ac.project("/C", False)], 110)
+        self.assertEqual(stats["replayed"], 4)
+
+    def test_nested_fork_changed_usage_is_not_silently_removed(self):
+        a, b = fork()
+        c = [meta("C", forked_from_id="B"), *b[:-1], event(330, 99)]
+        for name, events in zip("abc", [a, b, c]):
+            self.save(name + ".jsonl", *events)
+        rows, stats = ac.load([("Codex", self.root)])
+        self.assertEqual(totals(rows)["Uncertain origin"], 109)
+        self.assertEqual(stats["ambiguous"], 1)
+        self.assertEqual(stats["replayed"], 4)
 
     def test_fork_new_timestamps_and_duplicate_rollouts(self):
         parent, child = fork()
@@ -303,6 +339,12 @@ class ReportTest(unittest.TestCase):
             for name in ("spikes", "scenarios"):
                 self.assertIn('id="' + name + '" hidden', html)
             self.assertNotIn("<script src=", html)
+
+    def test_external_links_only_appear_in_full_demo(self):
+        for demo, shared in ((True, False), (False, False), (True, True), (False, True)):
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=demo, shared=shared))
+            self.assertEqual("https://github.com/longint2/" in html, demo and not shared)
+            self.assertNotIn("<!--DEMO-LINKS-->", html)
 
     def test_report_is_exclusive(self):
         path = self.root / "report.json"

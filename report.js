@@ -45,6 +45,13 @@ const dimension = key => ({
 
 function initialize() {
   document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  if ($('demoLinks')) {
+    $('demoLinks').hidden = false;
+    $('demoPrivacy').textContent = t('Try the filters with sample data. No local files are read.',
+      '用虚构数据体验筛选和费率试算，不读取本机文件。');
+    $('demoIssue').textContent = t('Report a counting issue','反馈计数问题');
+    $('demoDownload').textContent = t('Download toolkit','下载完整工具');
+  }
   const copy = {
     title:t('Usage overview','编程助手用量'), language:t('中文','English'),
     badge:data.shared ? t('Reduced report','精简分享版') :

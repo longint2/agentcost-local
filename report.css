@@ -156,3 +156,9 @@ details p{margin:6px 0;color:var(--muted)}
 }
 #cache{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;overflow-wrap:anywhere}
 #cache p{margin-bottom:0}
+#demoLinks{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:#e9eefd;border-radius:10px;padding:10px 14px;margin-top:14px;font-size:13px}
+#demoPrivacy{margin-right:auto;color:#344a74}
+#demoLinks a{font-weight:600;color:var(--accent);text-underline-offset:3px}
+#demoDownload{background:var(--accent);padding:6px 10px;border-radius:7px;text-decoration:none}
+#demoLinks #demoDownload{color:white}
+@media(max-width:580px){#demoLinks{gap:8px 10px;padding:10px;font-size:12px}#demoPrivacy{width:100%}}

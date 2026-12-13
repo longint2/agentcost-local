@@ -162,12 +162,24 @@ details p{margin:6px 0;color:var(--muted)}
 }
 #cache{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;overflow-wrap:anywhere}
 #cache p{margin-bottom:0}
+#demoLinks{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:#e9eefd;border-radius:10px;padding:10px 14px;margin-top:14px;font-size:13px}
+#demoPrivacy{margin-right:auto;color:#344a74}
+#demoLinks a{font-weight:600;color:var(--accent);text-underline-offset:3px}
+#demoDownload{background:var(--accent);padding:6px 10px;border-radius:7px;text-decoration:none}
+#demoLinks #demoDownload{color:white}
+@media(max-width:580px){#demoLinks{gap:8px 10px;padding:10px;font-size:12px}#demoPrivacy{width:100%}}
 </style>
 <main>
   <header>
     <div class="brand"><i></i>AgentCost <small>LOCAL</small></div>
     <div class="row"><span id="badge"></span><button id="language"></button></div>
   </header>
+  <nav id="demoLinks" hidden>
+    <span id="demoPrivacy"></span>
+    <a id="demoRepo" href="https://github.com/longint2/agentcost-local">GitHub</a>
+    <a id="demoIssue" href="https://github.com/longint2/agentcost-local/issues/new?template=usage.yml"></a>
+    <a id="demoDownload" href="https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip"></a>
+  </nav>
   <div class="row title"><h1 id="title"></h1><span id="dates"></span></div>
   <div class="row filters">
     <select id="days"></select><select id="tool"></select>
@@ -542,6 +554,13 @@ const dimension = key => ({
 
 function initialize() {
   document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  if ($('demoLinks')) {
+    $('demoLinks').hidden = false;
+    $('demoPrivacy').textContent = t('Try the filters with sample data. No local files are read.',
+      '用虚构数据体验筛选和费率试算，不读取本机文件。');
+    $('demoIssue').textContent = t('Report a counting issue','反馈计数问题');
+    $('demoDownload').textContent = t('Download toolkit','下载完整工具');
+  }
   const copy = {
     title:t('Usage overview','编程助手用量'), language:t('中文','English'),
     badge:data.shared ? t('Reduced report','精简分享版') :

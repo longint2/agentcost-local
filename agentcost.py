@@ -88,6 +88,7 @@ class CodexKey:
     home: str = field(compare=False)
     event: bytes = field(compare=False)
     segment: int = field(compare=False)
+    nested_parent: str = field(compare=False)
 
 
 class CodexSession:
@@ -105,6 +106,7 @@ class CodexSession:
         self.source = ""
         self.source_cwd = ""
         self.parent = ""
+        self.parent_seen = False
         self.boundary = None
         self.turn = ""
         self.context = ""
@@ -124,9 +126,12 @@ class CodexSession:
         elif ident != self.id:
             # Later metadata can describe a copied prefix. It never takes
             # ownership of the file, even if no closing metadata is present.
+            if ident and ident == self.parent:
+                self.parent_seen = True
             self.source = ident or self.parent
             self.source_cwd = cwd
         else:
+            self.parent_seen = False
             self.source = ""
         self.cwd = cwd
         self.model = self.turn = self.context = ""
@@ -183,6 +188,7 @@ class CodexSession:
             project(self.owner_cwd, names),
             hashlib.sha256(signature.encode()).digest(),
             self.segment,
+            self.parent if self.parent_seen and source and source != self.parent else "",
         )
 
     def sample(self, info, timestamp, stats):
@@ -246,6 +252,17 @@ def resolve_forks(records, stats):
         else:
             native[sample.owner, sample.epoch, sample.marker] = (sample, row)
 
+    # C can copy B's entire file, including B's copy of A metadata.
+    # A fresh B turn is then a candidate in both B and C, never a native
+    # record in A. Index those turns before any replay deletion so file
+    # order cannot affect the result. Counters alone are insufficient.
+    needed = {sample.nested_parent for (_, sample), _ in candidates if sample.nested_parent}
+    nested = {}
+    available = {sample.owner for tool, sample in records if tool == "Codex"} if needed else set()
+    for (_, sample), row in candidates:
+        if sample.owner in needed and sample.turn:
+            nested[sample.owner, sample.source, sample.epoch, sample.marker, sample.turn] = row[-1]
+
     ambiguous = 0
     diverged = set()
     for key, row in candidates:
@@ -283,6 +300,21 @@ def resolve_forks(records, stats):
             if not sample.inherited and turns and sample.turn != original.turn:
                 diverged.add(segment)
                 label = sample.context or sample.home
+        if sample.nested_parent and sample.nested_parent not in available:
+            # A different turn from A could still have been inherited from
+            # the missing B. Keep the amount without guessing the project.
+            label = "Uncertain origin"
+        elif sample.nested_parent and sample.turn:
+            copied = nested.get(
+                (sample.nested_parent, sample.source, sample.epoch, sample.marker, sample.turn)
+            )
+            if copied is not None:
+                if copied == row[-1]:
+                    del records[key]
+                    stats["duplicates"] += 1
+                    stats["replayed"] += 1
+                    continue
+                label = "Uncertain origin"
         if label == "Uncertain origin":
             ambiguous += 1
         day, tool, _, model, values = row
@@ -461,6 +493,8 @@ def render(data):
         return Path(__file__).with_name(name).read_text(encoding="utf-8")
 
     template = asset("report.html").replace("/*STYLES*/", asset("report.css"))
+    links = asset("demo-nav.html") if data.get("demo") and not data.get("shared") else ""
+    template = template.replace("  <!--DEMO-LINKS-->\n", links)
     template = template.replace("/*BUDGET*/", asset("budget.js"))
     template = template.replace("/*PRICING*/", asset("pricing.js"))
     template = template.replace("/*SPIKES*/", asset("spikes.js"))

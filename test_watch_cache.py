@@ -142,6 +142,22 @@ class WatchCacheTest(unittest.TestCase):
             self.assertEqual(self.cache.refresh(), before)
             self.assertEqual(scanner.call_count, 1)
 
+    def test_nested_replay_is_recomputed_when_direct_parent_arrives(self):
+        a, b = fork()
+        c = [meta("C", forked_from_id="B"), *b, turn("third", "C"), event(440)]
+        self.save("c.jsonl", *c)
+        self.save("a.jsonl", *a)
+        before = self.cache.refresh()
+        self.assertEqual(totals(before[0])["Uncertain origin"], 220)
+        self.assertEqual(before[1]["replayed"], 2)
+        path = self.save("b.jsonl", *b)
+        rows, stats = self.cache.refresh()
+        self.assertEqual(sum(totals(rows).values()), 550)
+        self.assertEqual(totals(rows)[agentcost.project("/B", False)], 110)
+        self.assertEqual(stats["replayed"], 5)
+        path.unlink()
+        self.assertEqual(self.cache.refresh(), before)
+
     def test_tool_name_is_part_of_the_cache_key(self):
         path = self.save("input.jsonl", assistant(7), meta("A"), event(110))
         cache = WatchCache([("Codex", path), ("Claude Code", path)])
