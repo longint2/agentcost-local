@@ -24,4 +24,23 @@ function compareRates(usage, prices, current) {
   return scenarios.sort((a,b) => a.cost - b.cost || a.model.localeCompare(b.model,'en'));
 }
 
-if (typeof module !== 'undefined') module.exports = {priceUsage, compareRates};
+// Hold models and token counts fixed. Reprice cache reads and writes at
+// each model's regular input rate. A write premium can outweigh read discounts.
+function cacheEffect(rows, prices) {
+  const round = typeof module === 'undefined' ? costCents : require('./budget.js').costCents;
+  let actual = 0, ordinary = 0, cached = 0;
+  for (const row of rows) {
+    const rate = prices.get(row.model);
+    const estimate = priceUsage(row,rate);
+    if (estimate === null) return null;
+    actual += estimate;
+    cached += row.read + row.write;
+    ordinary += ((row.input + row.read + row.write) * rate.input
+      + row.output * rate.output) / 1e6;
+  }
+  const current = round(actual), baseline = round(ordinary);
+  if (!cached || ![current,baseline].every(Number.isSafeInteger)) return null;
+  return {current,baseline,delta:current-baseline};
+}
+
+if (typeof module !== 'undefined') module.exports = {priceUsage, compareRates, cacheEffect};

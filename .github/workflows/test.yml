@@ -22,6 +22,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -B -m unittest -v
       - run: python -B agentcost.py --demo --share -o shared.html
+      - run: python -B agentcost.py --demo --watch --once --json
+      - if: runner.os == 'macOS'
+        run: swiftc -typecheck MenuBar.swift
       - if: matrix.python == '3.14'
         run: |
           node --check report.js

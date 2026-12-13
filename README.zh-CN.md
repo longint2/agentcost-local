@@ -4,7 +4,7 @@
 
 想知道这周哪个项目用的 Token 最多，换一套费率又要多少钱？AgentCost Local 把 Codex 和 Claude Code 的本地用量整理成一个独立 HTML 文件，支持离线查看费用突增、对比每周开销、试算模型费用、设置预算和生成精简分享版。
 
-只需 Python 3.9 或更高版本，无需安装依赖、登录或填写 API 密钥。
+终端监控和 HTML 报告只需 Python 3.9 或更高版本，无需安装依赖、登录或填写 API 密钥。
 
 ## 快速上手
 
@@ -26,6 +26,31 @@ python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
 python3 agentcost.py --rates rates.json --json -o daily.json
 python3 agentcost.py --share -o team.html
 ~~~
+
+## 持续查看最近用量
+
+先试试模拟用量。每次刷新推进一分钟虚拟时间，按 **Ctrl+C** 退出。首次刷新显示最近 5 分钟用了 26,500 个 Token，平均每分钟 5,300 个。
+
+~~~sh
+python3 -B agentcost.py --demo --watch --interval 2 --lang zh
+~~~
+
+去掉 `--demo` 就会读取本地日志。需要估算费用时，加上 `--rates rates.json`，费率在启动时读取。
+
+~~~sh
+python3 -B agentcost.py --watch --lang zh
+python3 -B agentcost.py --watch --claude ~/.claude/projects --rates rates.json --lang zh
+python3 -B agentcost.py --watch --once --json
+~~~
+
+- 默认汇总所选路径下的全部记录。要单看一个会话，可用 `--codex` 或 `--claude` 指向对应日志文件。时间以当前时钟为准，最近 5 分钟和 1 小时均可跨午夜，今天从本地零点起算。可加 `--utc` 改按 UTC 统计，监控演示使用 UTC。
+- 速率为最近 5 分钟的 Token 总量除以 5，包含空闲时间。无记录时不显示速率。某时段缺少任一模型费率时，该时段隐藏美元合计。日志写入延迟、跳过的样本和来源未确定的用量均可能影响统计。
+- 每轮扫描后默认等待 10 秒，可用 `--interval` 设为 1 至 3600 秒。进程在内存中缓存已解析的记录，完整重读发生变化的文件，再进行跨文件去重。读取期间有变化的文件会重试一次，仍不稳定则跳过，下一轮再读。
+- `--once` 只输出一帧。搭配 `--json` 可每帧输出一行 JSON，包含时间、合计和数据完整性提示。监控输出省略路径、项目、模型、消息正文和会话 ID，仍能看出活动时间与用量。监控不写报告，不能与 `--share`、`--names` 或 `-o` 搭配。
+
+### 可选的 macOS 菜单栏
+
+安装 Python 和提供 Swift 的 Apple 命令行工具后，在工具目录运行 `bash AgentCostMenu.command --demo` 可预览。双击 **AgentCostMenu.command** 或用 Bash 运行同名脚本，可查看本机用量。启动时自动读取同目录下的 `rates.json`。菜单栏显示今日估算费用，费率不全时显示 Token 数。点击可查看近期用量或选择“退出 AgentCost”。使用时请保留启动脚本的终端窗口。脚本不会安装后台服务。
 
 ## 对照预算看估算费用
 
@@ -62,6 +87,8 @@ python3 agentcost.py --share -o team.html
 1. 按工具、项目和模型筛选，点击柱形查看明细。区间以最后一条日志的日期为准。默认使用本地日期，也可用 `--utc` 按 UTC 汇总。
 2. 点击“调整费率”，填写普通输入、缓存读取、缓存写入和输出的每百万 Token 美元单价。免费项目明确填 0，未知费率整行留空。应用后可切换到 USD 视图。存在未定价模型时，只显示已知部分的小计。
 3. 在费率窗口保存 rates.json，后续用 `--rates rates.json` 生成报告。也可将文件放在脚本旁，由 Mac 双击入口自动加载。网页上的修改只在刷新前有效。
+
+展开 Token 构成下的“缓存费率影响”，可将缓存读取和写入改按各模型的普通输入单价试算。演示中的当前估算为 45.50 美元，按普通输入单价试算为 80.52 美元，相差 −35.02 美元。若写入加价高于读取折扣，费用也可能上升。仅在有缓存用量且费率完整时显示。试算保持 Token 数量不变，实际节省金额可能不同。
 
 展开用量明细下的“用同一批 Token 试算模型费用”。工具保持当前筛选范围内四类 Token 数量不变，逐个套用已配置的模型费率。例如演示按原组合估算为 45.50 美元，若全部按 `demo-fast` 的虚构费率试算，结果为 **13.51 美元**。试算不会修改费率和预算。当前估算不完整时隐藏差额。实际换模型后，Token 数量、缓存行为、兼容性和生成质量均可能变化。
 

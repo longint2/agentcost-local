@@ -160,6 +160,8 @@ details p{margin:6px 0;color:var(--muted)}
   #spikes{margin-bottom:8px;padding:14px}
   #spikes .row{gap:4px}
 }
+#cache{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;overflow-wrap:anywhere}
+#cache p{margin-bottom:0}
 </style>
 <main>
   <header>
@@ -193,6 +195,10 @@ details p{margin:6px 0;color:var(--muted)}
       <h2 id="mix"></h2>
       <div class="ring"><div><b id="ringNum"></b><small id="ringText"></small></div></div>
       <div id="breakdown"></div>
+      <details id="cache" hidden>
+        <summary id="cacheTitle"></summary>
+        <p id="cacheNote"></p>
+      </details>
     </section>
   </div>
   <section id="spikes" hidden aria-labelledby="spikeTitle">
@@ -331,7 +337,26 @@ function compareRates(usage, prices, current) {
   return scenarios.sort((a,b) => a.cost - b.cost || a.model.localeCompare(b.model,'en'));
 }
 
-if (typeof module !== 'undefined') module.exports = {priceUsage, compareRates};
+// Hold models and token counts fixed. Reprice cache reads and writes at
+// each model's regular input rate. A write premium can outweigh read discounts.
+function cacheEffect(rows, prices) {
+  const round = typeof module === 'undefined' ? costCents : require('./budget.js').costCents;
+  let actual = 0, ordinary = 0, cached = 0;
+  for (const row of rows) {
+    const rate = prices.get(row.model);
+    const estimate = priceUsage(row,rate);
+    if (estimate === null) return null;
+    actual += estimate;
+    cached += row.read + row.write;
+    ordinary += ((row.input + row.read + row.write) * rate.input
+      + row.output * rate.output) / 1e6;
+  }
+  const current = round(actual), baseline = round(ordinary);
+  if (!cached || ![current,baseline].every(Number.isSafeInteger)) return null;
+  return {current,baseline,delta:current-baseline};
+}
+
+if (typeof module !== 'undefined') module.exports = {priceUsage, compareRates, cacheEffect};
 
 'use strict';
 
@@ -795,6 +820,19 @@ function renderSpikes(filtered,start) {
   return spikes;
 }
 
+function renderCache(rows) {
+  const result = cacheEffect(rows,prices);
+  $('cache').hidden = !result;
+  if (!result) return;
+  const {current,baseline,delta} = result;
+  $('cacheTitle').textContent = t('Cache price effect ','缓存费率影响 ')+signed(delta,usdCents);
+  $('cacheNote').textContent = t(
+    'Pricing reads and writes as regular input would give '+usdCents(baseline)+
+      ' versus '+usdCents(current)+' at current rates. Models and token counts stay fixed.',
+    '若缓存读写均按各模型的普通输入单价计费，合计为 '+usdCents(baseline)+
+      '，当前估算为 '+usdCents(current)+'。试算保持模型及 Token 数量不变。');
+}
+
 function renderScenarios(sums,count,current) {
   const panel = $('scenarios');
   const usage = Object.fromEntries(fields.map((k,i)=>[k,sums[i]]));
@@ -990,6 +1028,7 @@ function draw() {
   renderChart(rows,start,spikes);
   renderWeekly(filtered);
   if (!data.shared) {
+    renderCache(rows);
     breakdown(rows,n);
     renderScenarios(sums,rows.length,canPrice ? estimate : null);
   }

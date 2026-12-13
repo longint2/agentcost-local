@@ -323,6 +323,19 @@ function renderSpikes(filtered,start) {
   return spikes;
 }
 
+function renderCache(rows) {
+  const result = cacheEffect(rows,prices);
+  $('cache').hidden = !result;
+  if (!result) return;
+  const {current,baseline,delta} = result;
+  $('cacheTitle').textContent = t('Cache price effect ','缓存费率影响 ')+signed(delta,usdCents);
+  $('cacheNote').textContent = t(
+    'Pricing reads and writes as regular input would give '+usdCents(baseline)+
+      ' versus '+usdCents(current)+' at current rates. Models and token counts stay fixed.',
+    '若缓存读写均按各模型的普通输入单价计费，合计为 '+usdCents(baseline)+
+      '，当前估算为 '+usdCents(current)+'。试算保持模型及 Token 数量不变。');
+}
+
 function renderScenarios(sums,count,current) {
   const panel = $('scenarios');
   const usage = Object.fromEntries(fields.map((k,i)=>[k,sums[i]]));
@@ -518,6 +531,7 @@ function draw() {
   renderChart(rows,start,spikes);
   renderWeekly(filtered);
   if (!data.shared) {
+    renderCache(rows);
     breakdown(rows,n);
     renderScenarios(sums,rows.length,canPrice ? estimate : null);
   }

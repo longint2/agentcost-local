@@ -2,15 +2,40 @@
 
 [简体中文](README.zh-CN.md) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
-**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Spot daily cost spikes, compare weekly spending, try other model rates and check a budget before sharing a reduced report.
+**Which project used the most tokens this week? What would that usage cost at your rates?** Watch local Codex and Claude Code usage in a terminal or the macOS menu bar, then explore it in one offline HTML report. Spot daily cost spikes, compare weekly spending, try other model rates and check a budget before sharing a reduced report.
 
-Python 3.9+ · Standard library only · No account or API keys · English and Chinese
+Python 3.9+ · Standard library for CLI and reports · No account or API keys · English and Chinese
 
 ![Offline dashboard with a daily cost spike, a weekly cost comparison and a $50 budget at fictional rates](docs/preview.png)
 
 ## Start with sample data
 
 Open [demo.html](demo.html) after downloading the repository. The sample contains synthetic events and fictional prices. It never scans your machine.
+
+## Watch usage as logs change
+
+Try a simulated stream first. Each refresh advances the sample clock one minute. Stop with **Ctrl+C**.
+
+~~~sh
+python3 -B agentcost.py --demo --watch --interval 2
+~~~
+
+The first frame shows 26,500 tokens in five minutes, an average of 5,300 tokens/minute. For your own logs, omit `--demo`. Add `--rates rates.json` for USD estimates. Rates load at startup.
+
+~~~sh
+python3 -B agentcost.py --watch
+python3 -B agentcost.py --watch --claude ~/.claude/projects --rates rates.json
+python3 -B agentcost.py --watch --once --json
+~~~
+
+- The monitor covers all selected files. To narrow the view, pass one file or directory with `--codex` or `--claude`. It uses the current clock. The last five and sixty minutes can cross midnight. Today starts at local midnight unless you specify `--utc`. The demo uses UTC.
+- The pace divides recorded tokens by the full five minutes, including idle time. No matching events means no pace. A missing rate hides the dollar amount for that window. Log delays, skipped records and uncertain origins can affect totals. Estimates do not track your provider bill.
+- By default the monitor waits ten seconds between scans. Set `--interval` to 1–3600 seconds. It caches parsed usage in memory, rereads changed files in full and reconciles duplicates across files. A file still changing during a retry is skipped until the next scan.
+- `--once` prints one snapshot. `--json` emits one object per line with timestamps, totals and coverage flags. Monitor output omits paths, projects, models, messages and session IDs. Activity times and volumes remain visible. Watch mode writes no report and cannot be combined with `--share`, `--names` or `-o`.
+
+### Optional macOS menu bar
+
+With Python and Apple's Command Line Tools for Swift installed, run `bash AgentCostMenu.command --demo` for a preview. Double-click **AgentCostMenu.command** for local logs or run it with Bash. It reads a sibling `rates.json` when present. The title shows today's estimated USD or token volume when rates are missing. Click the item for recent usage and **Quit AgentCost**. Keep its Terminal window open while using it. This launcher does not install a background service.
 
 ## Generate your own report
 
@@ -66,6 +91,8 @@ Select **USD** on the chart to compare weekly estimates and rank the breakdown b
 1. Choose a project or model. Periods end on the latest date in the logs. Focus or tap any bar for detail.
 2. Select **Edit rates**. Enter USD per million tokens for each model, then **Apply**. Select **USD** to see the daily estimate. The dashboard uses the same rates for all dates.
 3. Save **rates.json** from the editor to reuse your inputs with `--rates`. Changes otherwise last until reload. Reset clears filters and restores token view.
+
+Expand **Cache price effect** under Token mix to compare cache read and write charges against regular input pricing for each model. The demo costs $45.50 compared with $80.52 at regular input prices, a difference of −$35.02. Cache writes can also push costs up. The comparison needs cache usage and full pricing. It holds token counts fixed and cannot predict actual savings.
 
 Expand **Compare rates on the same tokens** under Breakdown. Each row applies one configured model’s rates to the same input, cache read, cache write and output counts for the entire selection. For example, at the fictional `demo-fast` rates the sample would cost **$13.51** versus $45.50 at its original mix. No prices or budget settings change. An incomplete current estimate hides the differences. This exercise cannot predict changes in token counts, cache behavior, compatibility or quality.
 

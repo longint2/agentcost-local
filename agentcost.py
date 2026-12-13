@@ -293,7 +293,7 @@ def resolve_forks(records, stats):
         stats.pop("ambiguous", None)
 
 
-def scan(handle, path, tool, records, stats, names, utc, *, defer_forks=False):
+def scan(handle, path, tool, records, stats, names, utc, *, defer_forks=False, timed=False):
     codex = tool == "Codex"
     session = CodexSession(str(path))
     for index, line in enumerate(handle):
@@ -350,7 +350,8 @@ def scan(handle, path, tool, records, stats, names, utc, *, defer_forks=False):
                 r"(?<=\d{2}:\d{2}:\d{2}\.)\d+", lambda m: m[0][:6].ljust(6, "0"), timestamp
             )
             ts = datetime.fromisoformat(timestamp)
-            day = ts.astimezone(timezone.utc if utc else None).date().isoformat()
+            when = ts.astimezone(timezone.utc if utc or timed else None)
+            day = when if timed else when.date().isoformat()
             key = (tool, ident)
             if key in records:
                 stats["duplicates"] += 1
@@ -510,7 +511,30 @@ def main():
     p.add_argument("--utc", action="store_true", help="Group by UTC day")
     p.add_argument("--json", action="store_true", help="Export aggregated JSON")
     p.add_argument("-o", "--out", type=Path)
+    live = p.add_argument_group("Local monitor")
+    live.add_argument(
+        "--watch",
+        action="store_true",
+        help="Show live usage in the terminal. --json emits one JSON object per refresh",
+    )
+    live.add_argument(
+        "--interval",
+        type=int,
+        metavar="SECONDS",
+        help="Seconds between scans (1 to 3600, default 10)",
+    )
+    live.add_argument(
+        "--once", action="store_true", help="Print a single monitor snapshot and exit"
+    )
+    live.add_argument("--lang", choices=("en", "zh"), help="Monitor language (default en)")
     args = p.parse_args()
+    if not args.watch and (args.once or args.interval is not None or args.lang):
+        p.error("--once, --interval and --lang require --watch")
+    if args.watch and (args.share or args.names or args.out):
+        p.error("--watch prints to stdout and cannot be combined with --share, --names or -o")
+    if args.interval is not None and not 1 <= args.interval <= 3600:
+        p.error("--interval must be between 1 and 3600 seconds")
+    roots = []
     try:
         if args.demo:
             if args.codex or args.claude:
@@ -531,8 +555,17 @@ def main():
                     ("Codex", codex / "sessions"),
                     ("Claude Code", Path.home() / ".claude/projects"),
                 ]
-            records, stats = load(roots, args.names and not args.share, args.utc)
         rates = read_rates(args.rates) if args.rates and not args.share else {}
+        if args.watch:
+            from monitor import watch
+
+            try:
+                watch(roots, rates, args)
+            except KeyboardInterrupt:
+                pass
+            return
+        if not args.demo:
+            records, stats = load(roots, args.names and not args.share, args.utc)
         data = report(records, stats, rates, demo=args.demo, utc=args.utc, shared=args.share)
         if not data["rows"]:
             p.error("No usage found. Check the input paths or try --demo.")
