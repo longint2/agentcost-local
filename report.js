@@ -64,7 +64,10 @@ function initialize() {
     copy[id] = dimension(key);
     $(id).onclick = () => { group = key; draw(); };
   }
-  $('weekTitle').textContent = t('Last 7 days vs previous 7 · Tokens','最近 7 天与前 7 天 · Token');
+  $('spikeRule').textContent = t('How spikes are detected','如何判断突增');
+  $('spikeNotes').textContent = t(
+    'A day must cost at least twice the median of the previous seven calendar days and at least $1 more. All eight days need priced records with known origins. Earlier dates can fall outside the chart. The highest-cost project and model are ranked separately.',
+    '单日费用至少为前 7 个自然日费用中位数的两倍，并且至少多 1 美元。当天及前 7 天都需要有已定价且来源明确的记录，比较可使用图表范围之前的日期。项目与模型分别按当天费用排名。');
   $('weekGroup').hidden = data.shared;
   $('budget').hidden = data.shared;
   $('cancelBudget').setAttribute('aria-label',t('Cancel','取消'));
@@ -114,7 +117,7 @@ function initialize() {
   draw();
 }
 
-function renderChart(rows, start) {
+function renderChart(rows, start, spikes) {
   const span = dateIndex(end) - dateIndex(start) + 1;
   const step = Math.ceil(span/45);
   const buckets = Array.from({length:Math.ceil(span/step)}, (_,i) => ({
@@ -126,6 +129,10 @@ function renderChart(rows, start) {
     fields.forEach((key,i) => {
       bin.values[i] += dollars ? row[key]*prices.get(row.model)[key]/1e6 : row[key];
     });
+  }
+  for (const event of spikes) {
+    const bin = buckets[Math.floor((dateIndex(event.day)-dateIndex(start))/step)];
+    bin.spike = true;
   }
   const metric = b => sum(b.values,v=>v);
   const peak = Math.max(...buckets.map(metric));
@@ -140,8 +147,12 @@ function renderChart(rows, start) {
   for (const bin of buckets) {
     const bar = add($('chart'),'button','','bar');
     const range = bin.from + (step===1 ? '' : ' – '+day(Math.min(dateIndex(end),dateIndex(bin.from)+step-1)));
+    if (bin.spike) bar.classList.add('flagged');
+    bar.dataset.start = bin.from;
     const parts = bin.values.map((value,i)=>labels()[i]+' '+format(value));
-    const text = range+'  ·  '+(dollars ? money(metric(bin)) : exact(metric(bin)))+'  ·  '+parts.join('  ·  ');
+    const text = range+'  ·  '+(bin.count
+      ? (dollars ? money(metric(bin)) : exact(metric(bin)))+'  ·  '+parts.join('  ·  ')
+      : t('No records','没有记录')) + (bin.spike ? t('  ·  Cost spike','  ·  费用突增') : '');
     bar.setAttribute('aria-pressed','false');
     bar.setAttribute('aria-label',text);
     bar.onmouseenter = bar.onfocus = bar.onclick = () => {
@@ -174,30 +185,39 @@ function breakdown(rows,n) {
   const list = $('list');
   list.replaceChildren();
   const header = add(list,'div','','record');
-  for (const label of [dimension(group),'','Tokens',t('Share','占比'),t('Est. cost','估算费用')]) add(header,'span',label);
+  const share = dollars ? t('USD share','费用占比') : t('Token share','用量占比');
+  for (const label of [dimension(group),'','Tokens',share,t('Est. cost','估算费用')]) add(header,'span',label);
   header.children[1].className = 'meter';
   header.children[1].style.visibility = 'hidden';
-  for (const [key,b] of [...buckets].sort((a,b)=>b[1].tokens-a[1].tokens)) {
+  const metric = bucket => dollars ? bucket.cost : bucket.tokens;
+  const ranked = [...buckets].sort((a,b)=>metric(b[1])-metric(a[1]));
+  const denominator = dollars ? sum(rows,r=>r.cost) : n;
+  for (const [key,b] of ranked) {
     const line = add(list,'div','','record');
     add(line,'b',displayValue(group,key));
-    add(add(line,'div','','meter'),'i').style.width = pct(b.tokens,n);
+    add(add(line,'div','','meter'),'i').style.width = pct(metric(b),denominator);
     add(line,'span',compact(b.tokens)).title = exact(b.tokens);
-    add(line,'span',pct(b.tokens,n));
+    add(line,'span',pct(metric(b),denominator));
     add(line,'span',b.known ? money(b.cost) : '—');
   }
 }
 
-const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + exact(Math.abs(n));
+const signed = (n,format) => (n > 0 ? '+' : n < 0 ? '−' : '') + format(Math.abs(n));
 const changeSign = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
 
 function renderWeekly(filtered) {
-  const {recent,prior,delta,percent,shifts} = compareWeeks(filtered,end,weeklyGroup);
+  const {recent,prior,delta,percent,shifts} = compareWeeks(filtered,end,weeklyGroup,dollars);
+  const unit = dollars ? 'cents' : 'tokens';
+  const format = dollars ? usdCents : exact;
+  const short = dollars ? usdCents : compact;
+  $('weekTitle').textContent = t('Last 7 days vs previous 7','最近 7 天与前 7 天')+
+    ' · '+(dollars ? 'USD' : 'Tokens');
   for (const [key,id] of Object.entries(weeklyButtons)) {
     $(id).setAttribute('aria-pressed',key === weeklyGroup);
   }
   const headline = $('weekDelta');
   headline.replaceChildren();
-  add(headline,'strong',delta === null ? '—' : signed(delta),changeSign(delta));
+  add(headline,'strong',delta === null ? '—' : signed(delta,format),changeSign(delta));
   if (percent !== null) {
     const amount = Math.abs(percent);
     const sign = percent > 0 ? '+' : percent < 0 ? '−' : '';
@@ -205,21 +225,23 @@ function renderWeekly(filtered) {
       ? (percent > 0 ? '↑' : '↓')+' <0.1%' : sign+amount.toFixed(1)+'%';
     add(headline,'b',change,changeSign(delta));
   }
-  add(headline,'small',t('Recorded change','记录差值'));
+  add(headline,'small',dollars ? t('Estimated change','估算费用变化') : t('Recorded change','记录差值'));
   $('weekPeriods').replaceChildren();
   for (const period of [recent,prior]) {
     const line = add($('weekPeriods'),'div','','week-period');
     const dates = add(line,'span',period.start+' – '+period.end);
     add(dates,'small',t(period.days+'/7 days with records',period.days+'/7 天有记录'));
-    add(line,'b',period.tokens === null ? '—' : exact(period.tokens));
+    add(line,'b',period[unit] === null ? '—' : format(period[unit]));
   }
   const drivers = $('weekDrivers');
   drivers.replaceChildren();
   add(drivers,'h3',t('Largest shifts by '+dimension(weeklyGroup).toLowerCase(),
     '按'+dimension(weeklyGroup)+'看主要变化'));
   if (delta === null) {
-    add(drivers,'small',t('Both periods need matching records to compare.',
-      '两个时段都需要有匹配记录才能比较。'));
+    add(drivers,'small',dollars && recent.days && prior.days
+      ? t('Check model rates for both weeks, including dates outside the chart.',
+          '请核对两个时段的模型费率，包括图表范围之前的日期。')
+      : t('Both periods need matching records to compare.','两个时段都需要有匹配记录才能比较。'));
   } else if (!shifts.length) {
     add(drivers,'small',t('No change in recorded totals by group.','各组记录总量均未变化。'));
   } else {
@@ -230,22 +252,22 @@ function renderWeekly(filtered) {
         add(label,'small',source.prior === null ? t('Recent only','仅最近 7 天有记录') :
           t('Previous only','仅前 7 天有记录'));
       } else {
-        const before = compact(source.prior), after = compact(source.recent);
-        const full = exact(source.prior)+' → '+exact(source.recent);
+        const before = short(source.prior), after = short(source.recent);
+        const full = format(source.prior)+' → '+format(source.recent);
         add(label,'small',before === after ? full : before+' → '+after).title = full;
       }
       const track = add(line,'div','','week-track');
       const bar = add(track,'i','',changeSign(source.change));
       bar.style.width = (50*Math.abs(source.change/shifts[0].change))+'%';
-      add(line,'b',signed(source.change),changeSign(source.change));
+      add(line,'b',signed(source.change,format),changeSign(source.change));
     }
   }
 
   const notes = [];
   if (recent.days < 7 || prior.days < 7) {
-    notes.push(t('Only logged tokens are shown. Days without matches can mean inactivity or missing logs. A percentage needs records on all 14 days.',
+    notes.push(t('Only logged usage is included. Days without matches can mean inactivity or missing logs. A percentage needs records on all 14 days.',
       '这里只统计已记录的用量。无匹配记录可能是当天未使用，也可能是日志缺失。14 天都有记录才显示百分比。'));
-  } else if (prior.tokens === 0) {
+  } else if (prior[unit] === 0) {
     notes.push(t('The previous total is zero, so no percentage is shown.',
       '前 7 天的合计为零，无法计算变化百分比。'));
   }
@@ -256,6 +278,75 @@ function renderWeekly(filtered) {
         '（最近 7 天 '+exact(recent.uncertain)+'，前 7 天 '+exact(prior.uncertain)+'）。'));
   }
   $('weekNote').textContent = notes.join(' ');
+}
+
+function renderSpikes(filtered,start) {
+  const panel = $('spikes');
+  panel.hidden = data.shared || !prices.size;
+  const events = $('events');
+  events.replaceChildren();
+  if (panel.hidden) return [];
+  const {active,checked,spikes} = detectSpikes(filtered,start,end);
+  const count = spikes.length;
+  panel.classList.toggle('has-spikes',count > 0);
+  $('spikeTitle').textContent = count
+    ? t('Daily cost spikes · '+count,'单日费用突增 · '+count)
+    : checked ? t('No cost spikes on checked days','已检查的日期未发现费用突增')
+    : t('No eligible days to check for spikes','暂无可比较的连续费用记录');
+  $('coverage').textContent = t(checked+' of '+active+' active days checked',
+    '有记录的 '+active+' 天中已检查 '+checked+' 天');
+  const stats = data.stats || {};
+  if (stats.invalid || stats.unreadable || stats.no_usage) {
+    add(events,'small',t('Skipped samples or files may affect these comparisons.',
+      '扫描时有样本或文件被跳过，可能影响对比结果。'));
+  }
+  for (const item of spikes) {
+    const line = add(events,'div','','event');
+    const date = add(line,'button',item.day);
+    date.setAttribute('aria-label',t('Show chart bar for ','在图中查看 ')+item.day);
+    date.onclick = () => {
+      const bars = [...$('chart').children];
+      const bar = bars.reverse().find(b=>b.dataset.start <= item.day);
+      bar.focus();
+      bar.scrollIntoView({block:'center'});
+    };
+    const amount = add(line,'div');
+    add(amount,'b',usdCents(item.cents));
+    add(amount,'strong','+'+usdCents(item.excess));
+    add(amount,'small',t('7-day median ','前 7 天中位数 ')+usdCents(item.baseline));
+    for (const key of ['project','model']) {
+      const cell = add(line,'div');
+      add(cell,'small',t('Top '+key+' by cost','费用最高的'+dimension(key)));
+      add(cell,'b',item[key]);
+    }
+  }
+  return spikes;
+}
+
+function renderScenarios(sums,count,current) {
+  const panel = $('scenarios');
+  const usage = Object.fromEntries(fields.map((k,i)=>[k,sums[i]]));
+  const quotes = $('quotes');
+  quotes.replaceChildren();
+  const offers = count ? compareRates(usage,prices,current) : [];
+  panel.hidden = offers.length === 0;
+  if (panel.hidden) return;
+  $('scenarioTitle').textContent = t('Compare rates on the same tokens','用同一批 Token 试算模型费用');
+  $('scenarioNote').textContent = t(
+    'Each row applies one model’s rates to all four token counts in this selection. Actual usage, quality and cache support can differ. Your budget stays unchanged.',
+    '将当前筛选范围的四类 Token 数量分别套用每个模型的费率。实际用量、生成质量和缓存支持可能不同。试算不会改变预算。') +
+    (current === null ? t(' Current estimate unavailable.',' 当前费用无法完整估算。') :
+      t(' Current estimate ',' 当前估算 ')+money(current)+t('.','。'));
+  const header = add(quotes,'div','','quote');
+  for (const label of [t('Model rates','模型费率'),t('Estimate','试算费用'),t('vs current','与当前相比')]) {
+    add(header,'small',label);
+  }
+  for (const {model,cost,delta} of offers) {
+    const line = add(quotes,'div','','quote');
+    add(line,'b',model);
+    add(line,'span',money(cost));
+    add(line,'b',delta === null ? '—' : signed(delta,usdCents),changeSign(delta));
+  }
 }
 
 function budgetScope() {
@@ -356,17 +447,17 @@ $('budgetForm').onsubmit = event => {
 function draw() {
   const days = Number($('days').value);
   const start = days ? day(dateIndex(end)-days+1) : data.rows[0].day;
-  // Always compare the two latest seven-day windows, even in the 7-day chart.
-  const earliest = day(dateIndex(end)-13);
-  const filtered = data.rows.filter(r=>(r.day >= start || r.day >= earliest)
+  // Price the same lookback rows on every edit. The first chart date
+  // needs seven preceding days and the weekly panel needs fourteen days.
+  const earliest = day(Math.min(dateIndex(start)-7,dateIndex(end)-13));
+  const filtered = data.rows.filter(r=>r.day >= earliest
     && filters.every(k=>!$(k).value || r[k]===$(k).value));
+  for (const row of filtered) row.cost = priceUsage(row,prices.get(row.model));
   const rows = filtered.filter(r=>r.day>=start);
-  for (const row of rows) {
-    const rate = prices.get(row.model);
-    row.cost = rate ? sum(fields,k=>row[k]*rate[k])/1e6 : null;
-  }
   const missing = rows.filter(r=>r.cost===null);
-  const canPrice = rows.length>0 && missing.length===0 && !data.shared;
+  const estimate = sum(rows,r=>r.cost ?? 0);
+  const inRange = Number.isSafeInteger(costCents(estimate));
+  const canPrice = rows.length>0 && missing.length===0 && inRange && !data.shared;
   if (!canPrice) dollars = false;
   $('usd').disabled = !canPrice;
   $('vol').setAttribute('aria-pressed',!dollars);
@@ -377,7 +468,6 @@ function draw() {
   const input = n-sums[3];
   const activeDays = new Set(rows.map(r=>r.day)).size;
   const priced = n-sum(missing,total);
-  const estimate = sum(rows,r=>r.cost||0);
   const records = sum(rows,r=>r.calls);
   const cards = [
     [t('Total tokens','总 Token'),compact(n),exact(n)+' tokens'],
@@ -396,6 +486,8 @@ function draw() {
   }
   const uncertain = sum(rows.filter(r=>r.project===projectOrigin),total);
   const notices = [];
+  if (!inRange) notices.push(t('Estimated total out of range. Check rates.',
+    '估算总额超出范围，请检查费率。'));
   if (uncertain && !data.shared) notices.push(t(
     'The total includes '+exact(uncertain)+' Codex tokens of uncertain origin. Some may repeat earlier usage. Filter by “Uncertain origin” to inspect them.',
     '合计包含 '+exact(uncertain)+' 个来源未确定的 Codex Token，可能与分支前的用量重复。可选择“来源未确定”单独查看。'));
@@ -422,9 +514,13 @@ function draw() {
   $('ringNum').textContent = compact(n);
   $('ringText').textContent = 'Tokens';
   renderBudget(rows,dateIndex(end)-dateIndex(start)+1);
-  renderChart(rows,start);
+  const spikes = renderSpikes(filtered,start);
+  renderChart(rows,start,spikes);
   renderWeekly(filtered);
-  if (!data.shared) breakdown(rows,n);
+  if (!data.shared) {
+    breakdown(rows,n);
+    renderScenarios(sums,rows.length,canPrice ? estimate : null);
+  }
 }
 
 function editRates() {

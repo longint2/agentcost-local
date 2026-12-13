@@ -88,3 +88,52 @@ test('reduced reports can compare tools without adding project, model or price d
   assert.deepEqual(result.shifts.map(x => x.name), ['Claude Code', 'Codex']);
   assert.doesNotMatch(JSON.stringify(result), /Hidden|model|project|cost/);
 });
+
+const costWeeks = (before, after) => days(1,1).map((r,i) => ({...r,cost:i<7 ? before : after}));
+
+test('USD compares period totals after rounding, not rounded rows', () => {
+  const rows = costWeeks(.004, .006);
+  const result = compareWeeks(rows,end,'project',true);
+  assert.equal(result.prior.cents,3);
+  assert.equal(result.recent.cents,4);
+  assert.equal(result.delta,1);
+  assert.equal(result.percent,100/3);
+  assert.deepEqual(result.shifts,[{name:'alpha',prior:3,recent:4,change:1}]);
+  assert.equal(compareWeeks(rows,end,'project').delta,0);
+});
+
+test('USD does not compare an unpriced or unsafe week to a priced week', () => {
+  for (const cost of [null,undefined,-1,NaN,Infinity,1e15]) {
+    const rows = costWeeks(1,2);
+    rows.push(sample(1,1,{cost}));
+    const r = compareWeeks(rows,end,'project',true);
+    assert.equal(r.prior.cents,null);
+    assert.equal(r.recent.cents,1400);
+    assert.equal(r.delta,null);
+    assert.equal(r.percent,null);
+    assert.deepEqual(r.shifts,[]);
+    assert.equal(compareWeeks(rows,end,'project').delta,-1);
+  }
+});
+
+test('USD changes rank by cost, keep zero prices and identify one-sided sources', () => {
+  const rows = [...costWeeks(0,0),sample(0,9,{cost:1,model:'old'}),
+    sample(10,2,{cost:5,model:'new'}),sample(-1,8)];
+  const {delta,percent,shifts} = compareWeeks(rows,end,'model',true);
+  assert.equal(delta,400);
+  assert.equal(percent,400);
+  assert.deepEqual(shifts,[{name:'new',recent:500,prior:null,change:500},
+    {name:'old',recent:null,prior:100,change:-100}]);
+  assert.equal(compareWeeks(costWeeks(0,1),end,'tool',true).percent,null);
+});
+
+test('USD reports matching days and uncertain tokens without inferring missing activity', () => {
+  const rows = costWeeks(1,2).slice(1);
+  rows[0].project = 'Uncertain origin';
+  const r = compareWeeks(rows,end,'tool',true);
+  assert.equal(r.prior.days,6);
+  assert.equal(r.prior.uncertain,1);
+  assert.equal(r.delta,800);
+  assert.equal(r.percent,null);
+  assert.equal(compareWeeks(rows.slice(-7),end,'tool',true).delta,null);
+});

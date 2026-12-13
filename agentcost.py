@@ -438,8 +438,11 @@ def demo():
             proj = rng.choice(["atlas", "atlas", "atlas", "ember", "mint", "mint", "dot"])
             tool = rng.choice(["Codex", "Codex", "Claude Code"])
             model = rng.choice(["demo-large", "demo-fast"]) if tool == "Codex" else "demo-code"
+            # Batch a day of large-model work into the preceding day so
+            # the demo has a visible spike without changing weekly totals.
+            batch = date.day == 3 and date.month == 12 and model == "demo-large"
             yield (
-                date.isoformat(),
+                (date - timedelta(days=int(batch))).isoformat(),
                 tool,
                 proj,
                 model,
@@ -458,6 +461,8 @@ def render(data):
 
     template = asset("report.html").replace("/*STYLES*/", asset("report.css"))
     template = template.replace("/*BUDGET*/", asset("budget.js"))
+    template = template.replace("/*PRICING*/", asset("pricing.js"))
+    template = template.replace("/*SPIKES*/", asset("spikes.js"))
     template = template.replace("/*WEEKLY*/", asset("weekly.js"))
     template = template.replace("/*SCRIPT*/", asset("report.js"))
     payload = json.dumps(data, allow_nan=False).replace("<", r"\u003c")

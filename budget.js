@@ -52,4 +52,4 @@ function checkBudget(limit, rows, days, stats = {}) {
     underCent:total > 0 && cents === 0};
 }
 
-if (typeof module !== 'undefined') module.exports = {parseBudget,checkBudget};
+if (typeof module !== 'undefined') module.exports = {parseBudget,checkBudget,costCents};

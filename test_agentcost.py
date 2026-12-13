@@ -293,6 +293,17 @@ class ReportTest(unittest.TestCase):
             self.assertIn('id="budgetEditor"', html)
             self.assertNotIn("localStorage", html)
 
+    def test_offline_cost_analysis_uses_embedded_modules(self):
+        for shared in (True, False):
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            for placeholder in ("/*PRICING*/", "/*SPIKES*/"):
+                self.assertNotIn(placeholder, html)
+            for fn in ("priceUsage", "compareRates", "detectSpikes"):
+                self.assertEqual(html.count("function " + fn + "("), 1)
+            for name in ("spikes", "scenarios"):
+                self.assertIn('id="' + name + '" hidden', html)
+            self.assertNotIn("<script src=", html)
+
     def test_report_is_exclusive(self):
         path = self.root / "report.json"
         cmd = [sys.executable, "-B", ac.__file__, "--demo", "--json", "-o", str(path)]

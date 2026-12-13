@@ -2,11 +2,11 @@
 
 [简体中文](README.zh-CN.md) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
-**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Compare weekly usage, check your estimate against a budget and export a smaller report to share.
+**Which project used the most tokens this week? What would that usage cost at your rates?** Turn local Codex and Claude Code logs into one offline HTML report. Spot daily cost spikes, compare weekly spending, try other model rates and check a budget before sharing a reduced report.
 
 Python 3.9+ · Standard library only · No account or API keys · English and Chinese
 
-![Dashboard showing the optional $50 budget applied to synthetic usage at fictional rates](docs/preview.png)
+![Offline dashboard with a daily cost spike, a weekly cost comparison and a $50 budget at fictional rates](docs/preview.png)
 
 ## Start with sample data
 
@@ -41,11 +41,21 @@ Select **Set budget**, enter an amount such as `50.00` and apply it. The demo es
 
 The report checks an offline snapshot. It cannot query your bill, predict future costs, send alerts or stop spending.
 
+### Which days cost more than usual?
+
+An orange marker identifies a chart bar with a daily cost spike. Select a date below the chart to inspect the bar. In the demo, **December 2 costs $4.30**, up $2.38 from the preceding seven-day median of $1.92. The highest-cost project is `atlas` and the highest-cost model is `demo-large`. The two rankings are independent and do not establish the cause of the increase.
+
+- A day qualifies when it costs at least twice the median of the seven preceding calendar days and at least $1 more. With a zero median, the threshold is $1. Daily totals are rounded to cents first. The same rule applies even when the chart groups multiple days per bar.
+- The check uses your current filters and rates. It can look back before the displayed dates. A missing day, unknown price, out-of-range total or uncertain origin in the eight-day window skips that comparison. The demo has 30 active days and enough history for 23 checks. The panel appears once rates are configured.
+- Spikes are local review prompts. Unreadable files, skipped samples and changes in your work schedule can affect the result.
+
 ### What changed over the last seven days?
 
 The comparison below the trend chart uses the last date in the log and the six preceding calendar days. The previous period is the seven days immediately before that. Both periods stay fixed as you filter by tool, project or model, even if the chart shows only seven days. Dates follow the report’s local or UTC setting.
 
-Select **Project**, **Model** or **Tool** to see the three largest changes by absolute token count. In the sample, the latest seven days have 4,074,532 fewer recorded tokens (−44.8%). The largest drop comes from `atlas`, down 1,814,261. The panel always counts tokens, including unpriced models, even when the chart displays USD. Reduced reports show tools only.
+Select **Project**, **Model** or **Tool** to see the three largest changes by absolute token count. In the sample, the latest seven days have 4,074,532 fewer recorded tokens (−44.8%). The largest drop comes from `atlas`, down 1,814,261. The token view includes unpriced models. Reduced reports show tools only.
+
+Select **USD** on the chart to compare weekly estimates and rank the breakdown by spending. In the demo, the estimate fell from **$13.37 to $6.93** (−48.2%). The largest change was `atlas` (−$3.11). A week with any unpriced records or an out-of-range estimate has no USD total or comparison. The report rounds each week and each source independently to cents before comparing.
 
 - Both periods need records for a difference. A missing day could mean inactivity or a gap in the logs. The report shows the percentage only when all 14 dates have matching records and the previous total is positive.
 - A source seen in only one period is labeled. Its recorded tokens contribute to the difference. The top three changes may not add up to the total.
@@ -56,6 +66,8 @@ Select **Project**, **Model** or **Tool** to see the three largest changes by ab
 1. Choose a project or model. Periods end on the latest date in the logs. Focus or tap any bar for detail.
 2. Select **Edit rates**. Enter USD per million tokens for each model, then **Apply**. Select **USD** to see the daily estimate. The dashboard uses the same rates for all dates.
 3. Save **rates.json** from the editor to reuse your inputs with `--rates`. Changes otherwise last until reload. Reset clears filters and restores token view.
+
+Expand **Compare rates on the same tokens** under Breakdown. Each row applies one configured model’s rates to the same input, cache read, cache write and output counts for the entire selection. For example, at the fictional `demo-fast` rates the sample would cost **$13.51** versus $45.50 at its original mix. No prices or budget settings change. An incomplete current estimate hides the differences. This exercise cannot predict changes in token counts, cache behavior, compatibility or quality.
 
 An unpriced model leaves the total blank. Known amounts appear separately. A fully priced model needs four nonnegative values, including explicit zeroes for free categories. The following example is fictional.
 
@@ -92,10 +104,10 @@ Small reproducible log-format cases are especially useful. Please use invented v
 
 ~~~sh
 python3 -B -m unittest -v
-node --test test_weekly.js test_budget.js
+node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `budget.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+Node.js is only needed for the JavaScript tests. The CLI embeds `report.css`, `budget.js`, `pricing.js`, `spikes.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
 
 [MIT](LICENSE)

@@ -25,6 +25,6 @@ jobs:
       - if: matrix.python == '3.14'
         run: |
           node --check report.js
-          node --test test_weekly.js test_budget.js
+          node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
           python -B agentcost.py --demo -o rebuilt.html
           cmp demo.html rebuilt.html
