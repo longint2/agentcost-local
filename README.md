@@ -10,6 +10,8 @@ Python 3.9+ · Standard library for CLI and reports · No account or API keys ·
 
 ## Start with sample data
 
+[Watch the 30-second walkthrough](https://longint2.github.io/agentcost-local/watch/) with English subtitles, or [step through the nested-fork example](https://longint2.github.io/agentcost-local/forks/) in Chinese. Toggle the three counting methods to see how 10 log entries represent five requests.
+
 Open [demo.html](demo.html) after downloading the repository. The sample contains synthetic events and fictional prices. It never scans your machine.
 
 ## Watch usage as logs change

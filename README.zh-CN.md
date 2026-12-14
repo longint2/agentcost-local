@@ -8,6 +8,10 @@
 
 ## 快速上手
 
+[30 秒看监控演示](https://longint2.github.io/agentcost-local/watch/) · [Codex 分支日志里，多出来的 110 个 Token 从哪来？](https://longint2.github.io/agentcost-local/forks/)
+
+在文章里切换三种计数方式，查看三份日志中的 10 条记录如何对应 5 次请求。
+
 下载工具并解压。直接打开 **demo.html** 即可体验，演示用量与价格均为虚构。打开演示不会扫描本机日志。
 
 macOS 上双击 **AgentCost.command**，即可在工具目录生成带时间戳的本地报告并打开。如果系统限制脚本运行，在终端进入项目目录执行以下命令。Windows 可用 `py -3` 代替 `python3`。
