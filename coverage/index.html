@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>7,035 or 2,011 tokens? An Antigravity log experiment · AgentCost</title>
+<meta name="description" content="Four local files, two conversations, three ways to count tokens. Test a model usage parser with invented Antigravity data.">
+<meta property="og:title" content="7,035 or 2,011 tokens?">
+<meta property="og:description" content="Try three ways of counting the same four Antigravity files in your browser.">
+<meta property="og:image" content="https://longint2.github.io/agentcost-local/coverage/example.png">
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(90%,760px);background:#f8faf7;color:#18372e;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header,footer,.measure,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:25px 0;border-bottom:1px solid #d4e0d9}a,button{color:#12664f}a{text-underline-offset:4px}header a{font-weight:750;letter-spacing:-.55px;font-size:20px;text-decoration:none}button{background:none;cursor:pointer;font:inherit;border:0}button:focus-visible,a:focus-visible{outline:3px solid #78cfac;outline-offset:3px}
+h1{font-size:clamp(32px,6vw,55px);letter-spacing:-.045em;line-height:1.16;margin:9px 0 18px}h2{font-size:22px;letter-spacing:-.5px;margin-top:31px}p{margin:10px 0 18px}aside{color:#45675d;font-size:13px;font-weight:600;margin-top:33px}section{background:white;border:1px solid #d4e0d9;padding:clamp(14px,4vw,28px);border-radius:19px;margin:23px 0 29px;box-shadow:0 8px 32px #12352806}
+nav{align-items:stretch;background:#eff4f0;padding:4px;border-radius:11px;gap:3px}nav button{flex:1;padding:9px 2px;line-height:1.35;border-radius:8px;font-size:14px;font-weight:600}nav button[aria-pressed=true]{color:white;background:#12664f}nav button:hover{box-shadow:inset 0 0 0 1px #76b09b}
+.measure{margin:23px 0 18px;align-items:baseline;flex-wrap:wrap;gap:4px}strong{font-size:48px;line-height:1.2;letter-spacing:-2px;font-variant-numeric:tabular-nums}.measure span{font-size:14px;color:#45675d}.row{font-variant-numeric:tabular-nums;border-top:1px solid #e0e9e3;padding:12px 0;font-size:14px;gap:8px}.row span{flex:1;color:#516960}.row b{font-weight:600}del{opacity:.54;text-decoration-thickness:1.7px}.row b:last-child{min-width:57px;text-align:right}.comment{padding:15px 17px;background:#edf7f0;border-radius:10px;font-size:15px;margin:10px 0 0}code{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}pre{padding:14px 18px;border-radius:9px;background:#193b34;color:#c1f6d1;white-space:pre-wrap}.links{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin:25px 0}.cta{color:white;background:#12664f;border-radius:9px;padding:10px 16px;text-decoration:none;font-weight:600}footer{padding:17px 0 33px;border-top:1px solid #d4e0d9;color:#526960;font-size:13px;flex-wrap:wrap}footer a{white-space:nowrap}@media(max-width:470px){nav button,.row{font-size:12px}.row{display:grid;grid-template-columns:1fr auto;gap:1px}.row span{grid-column:1/3;grid-row:2}.measure{display:block}.measure span{display:block}strong{font-size:42px}}
+</style>
+<header><a href="../">AgentCost ↗</a><button id="locale">中文</button></header>
+<main>
+<aside id="eyebrow"></aside>
+<h1 id="headline"></h1><p id="intro"></p>
+<section>
+<nav><button></button><button></button><button></button></nav>
+<div class="measure" aria-live="polite"><strong id="number"></strong><span id="count"></span></div>
+<div id="rows"></div>
+<p class="comment" id="caption"></p>
+</section>
+<h2 id="why"></h2>
+<p id="first"></p><p id="second"></p>
+<a id="test" href="https://github.com/longint2/agentcost-local/blob/v0.6.0/test_history.py#L51-L65"></a>
+<h2 id="check"></h2><p id="call"></p>
+<pre><code>python3 -B agentcost.py --check
+python3 -B agentcost.py -o usage.html</code></pre>
+<p id="limit"></p>
+<div class="links"><a class="cta" href="../" id="demo"></a><a id="get" href="https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip"></a></div>
+</main>
+<footer><span id="credits"></span><a href="https://github.com/longint2/agentcost-local">GitHub ↗</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+let zh=navigator.language.startsWith('zh'), mode=0;
+const t=(en,cn)=>zh?cn:en;
+const fmt=v=>v.toLocaleString('en-US');
+function render(){
+ document.documentElement.lang=zh?'zh-CN':'en';
+ $('locale').textContent=t('中文','English');
+ $('eyebrow').textContent=t('ANTIGRAVITY  /  SYNTHETIC DATA','ANTIGRAVITY  /  虚构样本');
+ $('headline').textContent=t('7,035 or 2,011 tokens?','7,035 还是 2,011 个 Token？');
+ $('intro').textContent=t('Two conversations left four files on disk. Try the three counting rules below. Each uses exactly the same records.','两次对话，硬盘上留下了四个文件。试着切换下面三种算法，看看同一批记录能算出几个不同的结果。');
+ const labels=t(['All lines','One file per chat','One count per step'],['逐行累加','每次对话选一份','再按步骤去重']);
+ document.querySelectorAll('nav button').forEach((b,i)=>{b.textContent=labels[i];b.setAttribute('aria-pressed',String(mode===i));b.onclick=()=>{mode=i;render()}});
+ const files=[['A · transcript.jsonl',[1004,1006]],['A · transcript_full.jsonl',[1004,1006]],['A · 00000000.jsonl',[1004,1006]],['B · transcript.jsonl',[1005]]];
+ let total=0,n=0;
+ $('rows').replaceChildren();
+ files.forEach(([name,values],i)=>{
+   const row=document.createElement('div');row.className='row';
+   const title=document.createElement('b');title.textContent=name;row.append(title);
+   const line=document.createElement('span');let amount=0;
+   values.forEach((v,k)=>{
+     const skip=(mode>0 && (i===1||i===2)) || (mode===2&&i===0&&k===0);
+     if(k)line.append(' + ');
+     if(skip){const del=document.createElement('del');del.textContent=fmt(v);line.append(del)}
+     else{line.append(fmt(v));amount+=v;n++}
+   });
+   row.append(line);const cost=document.createElement('b');cost.textContent=fmt(amount);row.append(cost);total+=amount;
+   $('rows').append(row);
+ });
+ $('number').textContent=fmt(total)+t(' tokens',' Token');
+ $('count').textContent=t(n+' of 7 records counted','计入 '+n+' / 7 条记录');
+ $('caption').textContent=[
+ t('A’s full file and numbered copy contain the same two readings as its main file. Adding every line counts A three times.','对话 A 的完整副本、编号分片和主文件都有相同的两条记录，逐行累加把 A 算了三遍。'),
+ t('One file per conversation removes 4,020 tokens. A still has two readings of the same step.','每次对话只选一份文件，少算了 4,020 个重复 Token。A 的同一步骤仍有两次读数。'),
+ t('Keep A’s larger reading and count B separately. Both use step 1, but they belong to different conversations.','保留 A 较大的读数，再单独计入 B。两次对话的步骤编号都是 1，各自产生了用量。')
+ ][mode];
+ $('why').textContent=t('Where the extra 5,024 came from','多出来的 5,024 个 Token 从哪来？');
+ $('first').textContent=t('In this fixture, A reports 100 input tokens and 900 cache reads. Its output counter advances from 4 to 6. The final reading is 1,006. B has the same input and cache counts plus 5 output tokens, for 1,005.','在这组样本中，A 有 100 个普通输入和 900 个缓存读取，输出计数从 4 变为 6。最后一次读数是 1,006。B 的输入和缓存数量相同，输出是 5，合计 1,005。');
+ $('second').textContent=t('AgentCost reads the main transcript when available, falls back to the full transcript when necessary, and keeps the largest recorded total for each step within a conversation. This example tests repeated readings. Different log formats can require different rules.','AgentCost 优先读取会话主文件。主文件缺失时使用完整副本，对同一会话的相同步骤取最大的总量。这组测试针对重复快照，其他日志格式的计数规则可能不同。');
+ $('test').textContent=t('Inspect the runnable test on GitHub →','在 GitHub 查看可复现测试 →');
+ $('check').textContent=t('Is your dashboard missing a month?','统计结果少了一个月？');
+ $('call').textContent=t('After unzipping the toolkit, run these commands in its folder with Python 3.9+. Check the earliest date and unreadable file count for each tool. The second command builds an offline report.','解压工具包，在工具目录使用 Python 3.9 或更高版本执行下面的命令。先看每个工具的最早日期和读取失败数，再生成离线报告。');
+ $('limit').textContent=t('For Codex, check archived sessions and install zstd for compressed history. For Claude Code, check the active profile and subagents. Keep reports private. Local counters cannot tell you your remaining subscription quota.','Codex 用户可检查归档目录，读取压缩历史需安装 zstd。Claude Code 用户可检查配置目录及子代理日志。请勿公开个人报告。本地用量无法反映订阅剩余额度。');
+ $('demo').textContent=t('Explore the sample report →','体验示例报告 →');
+ $('get').textContent=t('Download AgentCost (.zip)','下载 AgentCost（ZIP）');
+ $('credits').textContent=t('By longint2 · Built and checked with Codex · Uses invented data only.','longint2 制作 · Codex 协助编写和测试 · 仅使用虚构数据');
+}
+$('locale').onclick=()=>{zh=!zh;render()};
+render();
+</script>
+</html>
