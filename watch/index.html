@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>30 秒看懂 AgentCost Local · Codex 与 Claude Code 本地用量监控</title>
+<meta name="description" content="观察最近五分钟的 Token 用量、查看费用突增、比较缓存费率。A 30-second walkthrough of AgentCost Local with English subtitles.">
+<meta property="og:image" content="https://longint2.github.io/agentcost-local/watch/poster.jpg">
+<link rel="stylesheet" href="../style.css"></head>
+<body><main>
+<header><a class="brand" href="../">AgentCost Local</a><nav><a href="../forks/">分支计数实测</a><a href="../">在线演示</a><a href="https://github.com/longint2/agentcost-local">GitHub ↗</a></nav></header>
+<div class="tag">30 秒演示　 /　 English subtitles available</div>
+<h1>最近 5 分钟，用了多少 Token？</h1>
+<video controls playsinline preload="metadata" poster="poster.jpg" src="agentcost-30s.mp4" aria-label="AgentCost Local 30 秒操作演示"><track kind="subtitles" src="en.vtt" srclang="en" label="English"></video>
+<p class="actions"><a class="action" href="../">体验报告 · Try the demo</a><a href="agentcost-30s.mp4" download>下载视频 · MP4</a></p>
+<p>用 AgentCost Local 在本机看 Codex 和 Claude Code 的用量。前半段展示模拟终端每两秒刷新一次，后半段切换到另一份 30 天离线报告，定位费用突增、试算缓存费率的影响。</p>
+<p lang="en">See the five-minute token rate, a daily cost spike and a cache pricing comparison. The monitor and the 30-day report use separate synthetic samples. All rates are fictional. Enable English subtitles in the video player.</p>
+<details><summary>视频文字版</summary><p>0:00　最近五分钟共 26,500 个 Token，平均每分钟 5,300 个。模拟时钟每两秒推进一分钟。</p><p>0:12　切换到 30 天样本的 USD 视图。12 月 2 日估算 4.30 美元，较前七天的中位数多 2.38 美元。</p><p>0:22　保持模型和用量不变，缓存读写若按普通输入单价计费，费用从 45.50 美元变为 80.52 美元。实际费用以账单为准。</p></details>
+<h2>本地试用 · Run locally</h2>
+<p>解压<a href="https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip">完整工具包</a>后，在目录中运行以下命令。需要 Python 3.9 或更高版本。演示模式只用虚构数据。</p>
+<pre>python3 -B agentcost.py --watch --demo --interval 2 --lang zh</pre>
+<p lang="en">Use <code>--lang en</code> for English. Press Ctrl+C to exit.</p>
+<div class="foot"><a href="../forks/">多出来的 110 个 Token 从哪来？</a><small>longint2 · Codex 辅助制作与发布</small></div>
+</main></body></html>

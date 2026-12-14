@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codex 分支日志里，多出来的 110 个 Token 从哪来？</title>
+<meta name="description" content="三份虚构日志，六种读取顺序。动手切换计算方式，复现一次嵌套分支的重复计数。">
+<meta property="og:image" content="https://longint2.github.io/agentcost-local/forks/example.png">
+<link rel="stylesheet" href="../style.css"></head>
+<body><main>
+<header><a class="brand" href="../">AgentCost Local</a><nav><a href="../watch/">30 秒视频</a><a href="../">在线演示</a><a href="https://github.com/longint2/agentcost-local">GitHub ↗</a></nav></header>
+<article>
+<div class="tag">工程记录　 /　 2026 年 12 月 14 日　 /　 longint2</div>
+<h1>Codex 分支日志里，多出来的 110 个 Token 从哪来？</h1>
+<p class="lede">明明只发了 5 次请求，每次 110 个 Token，我写的统计工具却算出了 660。翻开三份日志一看，里面竟然有 10 条用量记录。</p>
+<p>这是我给开源工具 AgentCost Local 做的合成测试。它暴露了本地统计程序的错误，不能据此判断服务商多扣了费用。</p>
+<h2>先自己算一次</h2>
+<p>假设 A 发出两次请求，记作 A1、A2。此时 B 从 A 分支，复制了这两条历史。A 和 B 随后各发一次新请求，分别是 A3 和 B1。接着 C 从 B 分支，复制 B 的全部历史，再发出 C1。</p>
+<p>每个格子是一条记录。切换下面三个按钮，看看哪些记录进了合计。</p>
+<section class="panel" aria-label="切换 Token 统计方式">
+<div class="head"><div class="tabs"><button aria-pressed="false">逐条相加</button><button aria-pressed="true">旧版去重</button><button aria-pressed="false">修复后</button></div><b id="sum" aria-live="polite">660 Token</b></div>
+<div class="legend">绿色计入合计，划线的记录已排除，橙色是多算的一条。</div>
+<div class="line"><span>日志 A</span><i>A1</i><i>A2</i><i>A3</i></div>
+<div class="line"><span>日志 B</span><i class="off">A1</i><i class="off">A2</i><i>B1</i></div>
+<div class="line"><span>日志 C</span><i class="off">A1</i><i class="off">A2</i><i class="again">B1</i><i>C1</i></div>
+<p class="hint" id="why" aria-live="polite">旧版排除了四条 A 的副本，却把 C 里的 B1 又算了一次。6 × 110 = 660。</p>
+</section>
+<p>如果把三份日志直接相加，结果是 1,100。旧版能去掉 A1、A2 的四个副本，剩下 660。再去掉 C 里那份 B1，才得到正确的 <strong>550 个 Token</strong>。其中 A 用了 330，B 和 C 各用了 110。</p>
+<h2>为什么两个 330 必须都保留</h2>
+<p>最初的线索来自 <a href="https://github.com/openai/codex/discussions/67419#discussioncomment-20337437">blucca 的双会话反馈</a>。A3 和 B1 分别让各自的累计计数到达 330。两次请求的输入、输出和缓存用量也完全相同。若看到相同的数字就去重，就会把其中一次真正的请求删掉。</p>
+<p>另一个极端是只看文件属于谁。C 的文件可以先写自己的会话信息，随后又出现从 B 复制来的会话信息，里面还嵌着 A 的历史。看到最里面的 A 就去 A 的原始记录里找 B1，当然找不到。旧版的 110 个 Token 就多在这里。</p>
+<h2>把已知的父子关系用起来</h2>
+<p>修复时，我把“这份文件属于谁”和“这条记录从哪里复制过来”分开处理。先收集所有文件里可能继承的轮次，建好索引，再决定删除哪些副本。这样，即使先读到 C，也能在后面读到的 B 中查找对应记录。</p>
+<p>在这个例子里，C 声明直接父会话为 B，文件里也出现了 B 的会话信息。程序可以用 B、复制来源 A、计数周期、累计位置和轮次 ID 查找候选，再核对普通输入、缓存读取、缓存写入和输出四类用量。如果这些证据一致，即使副本时间戳变化，也只计一次。</p>
+<p>这里有个边界。把 C 中 B1 的普通输入减去一个 Token，轮次和累计位置仍然相同，这两条记录就产生了冲突。工具会把这 109 个 Token 标成“来源未确定”，保留在总数里，方便复核。缺少父日志时，估算也可能偏高。</p>
+<h2>换六种顺序，再试一个反例</h2>
+<p>我用同一份合成样本测试了三个文件的全部六种排列。v0.5.0 每次都返回 660，v0.5.1 每次都返回 550。顺序稳定的程序也可能每次都算错，所以还得检查项目拆分。</p>
+<p>最后再换一个样本，让 C 从较早的位置分出，发出自己的新请求。它恰好也累计到 330，但轮次 ID 不同。这时 A、B、C 各有一条累计到 330 的真实请求，三条都要保留。</p>
+<p>用 Python 3.9 或更高版本可以运行下面的三个回归测试，只读临时生成的虚构日志。</p>
+<pre>git clone --depth 1 --branch v0.5.1 https://github.com/longint2/agentcost-local.git
+cd agentcost-local
+python3 -B -m unittest -v -k nested_fork test_agentcost</pre>
+<p><a href="https://github.com/longint2/agentcost-local/blob/v0.5.1/test_agentcost.py#L120-L154">查看测试代码</a>　·　<a href="https://github.com/longint2/agentcost-local/blob/v0.5.1/agentcost.py#L242-L327">查看去重逻辑</a></p>
+<h2>用自己的数据前，先看一个例子</h2>
+<p>下面的短片使用另一组模拟数据，演示终端用量监控、费用突增和缓存单价试算。在线演示不会扫描你电脑上的日志。</p>
+<video controls playsinline preload="none" poster="../watch/poster.jpg" src="../watch/agentcost-30s.mp4" aria-label="AgentCost Local 30 秒产品演示"><track kind="subtitles" src="../watch/en.vtt" srclang="en" label="English"></video>
+<p>如果你也写过日志汇总工具，遇到父文件缺失时，会把无法归属的记录放进总量，还是单独列出？欢迎用虚构数字<a href="https://github.com/longint2/agentcost-local/issues/new?template=usage.yml">提交计数案例</a>。请勿粘贴自己的日志或个人报告。</p>
+<p class="dim">作者为项目维护者 longint2。Codex 协助开发、复测、撰文、制作演示并经授权发布。全部示例使用虚构数据。</p>
+</article><div class="foot"><a href="../">打开互动演示 →</a><a href="../watch/">视频与使用命令</a></div>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')], cells=[...document.querySelectorAll('i')];
+const hints=['不区分新请求和继承记录，10 条全部计入。10 × 110 = 1,100。','旧版排除了四条 A 的副本，却把 C 里的 B1 又算了一次。6 × 110 = 660。','C 的 B1 可以追溯到 B 的原始请求。去掉这个副本后，A3 和 B1 都还在。5 × 110 = 550。'];
+buttons.forEach((b,i)=>b.onclick=()=>{
+ buttons.forEach((v,n)=>v.setAttribute('aria-pressed',i===n));
+ const seen=new Set();let count=0;
+ for(const cell of cells){const name=cell.textContent,dupe=seen.has(name);seen.add(name);
+ const remove=dupe&&(i===2||(i===1&&name.startsWith('A')));
+ cell.className=remove?'off':dupe&&i===1?'again':'';
+ if(!remove)count++;}
+ document.getElementById('sum').textContent=(count*110).toLocaleString('en-US')+' Token';
+ document.getElementById('why').textContent=hints[i];
+});
+</script></body></html>

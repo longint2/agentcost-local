@@ -1,0 +1,29 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+26,500 tokens in five minutes.
+That's 5,300 tokens per minute.
+
+00:00:03.000 --> 00:00:07.300
+AgentCost Local measures recent usage from logs.
+This demo uses synthetic events and prices.
+
+00:00:07.300 --> 00:00:12.000
+Each refresh advances the demo clock by one minute.
+The five-minute window moves with it.
+
+00:00:12.000 --> 00:00:17.000
+Switch to USD in a separate 30-day sample
+to find the highest daily estimate.
+
+00:00:17.000 --> 00:00:22.000
+December 2 cost $4.30 at these rates,
+$2.38 above the preceding seven-day median.
+
+00:00:22.000 --> 00:00:26.500
+Charging cache traffic as regular input would
+raise the estimate from $45.50 to $80.52.
+
+00:00:26.500 --> 00:00:30.000
+Try the synthetic report without signing in.
+longint2.github.io/agentcost-local/
