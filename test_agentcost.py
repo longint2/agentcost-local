@@ -277,7 +277,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(stats["duplicates"], 2)
         self.assertEqual([row[f] for f in ac.FIELDS], [10, 8, 4, 12])
         self.assertAlmostEqual(row["cost"], 153.6 / 1e6)
-        html = ac.render({"rows": [row]})
+        html = ac.render({"rows": [row], "rates": rates})
         self.assertNotIn("private-message", html)
         self.assertNotIn("/hidden/folder", html)
 
@@ -309,11 +309,25 @@ class ReportTest(unittest.TestCase):
             ac.read_rates(path)
 
     def test_html_escapes_model(self):
-        self.assertNotIn("</script><svg", ac.render({"model": "</script><svg onload=1>"}))
+        records = [("2026-01-01", "tool", "project", "</script><svg onload=1>", (1, 2, 3, 4))]
+        for detailed in (True, False):
+            html = ac.render(ac.report(records, {}, {}), detailed=detailed)
+            self.assertNotIn("</script><svg", html)
+            self.assertIn(r"\u003c/script>", html)
+
+    def test_detailed_report_opens_analysis(self):
+        html = ac.render(ac.report(ac.demo(), {}, {}, demo=True), detailed=True)
+        overview, analysis = html.split('<details id="analysis" open>')
+        self.assertIn('id="headline"', overview)
+        self.assertIn('id="fee"', overview)
+        self.assertIn('id="subEditor" hidden', overview)
+        for key in ("days", "project", "model", "budget", "weekly", "spikes"):
+            self.assertIn(f'id="{key}"', analysis)
+            self.assertNotIn(f'id="{key}"', overview)
 
     def test_offline_report_contains_weekly_comparison(self):
         for shared in (True, False):
-            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared), detailed=True)
             for placeholder in ("/*DATA*/null", "/*WEEKLY*/", "/*STYLES*/", "/*SCRIPT*/"):
                 self.assertNotIn(placeholder, html)
             self.assertEqual(html.count("function compareWeeks("), 1)
@@ -322,7 +336,7 @@ class ReportTest(unittest.TestCase):
 
     def test_budget_is_embedded_and_opt_in(self):
         for shared in (False, True):
-            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared), detailed=True)
             self.assertNotIn("/*BUDGET*/", html)
             self.assertEqual(html.count("function checkBudget("), 1)
             self.assertIn('id="budget" hidden', html)
@@ -331,7 +345,7 @@ class ReportTest(unittest.TestCase):
 
     def test_offline_cost_analysis_uses_embedded_modules(self):
         for shared in (True, False):
-            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared))
+            html = ac.render(ac.report(ac.demo(), {}, {}, demo=True, shared=shared), detailed=True)
             for placeholder in ("/*PRICING*/", "/*SPIKES*/"):
                 self.assertNotIn(placeholder, html)
             for fn in ("priceUsage", "compareRates", "detectSpikes"):
@@ -380,6 +394,45 @@ class ReportTest(unittest.TestCase):
         self.assertEqual([r[-1] for r in records], [(10, 10, 0, 2), (19, 1, 0, 5)])
         self.assertEqual(stats["duplicates"], 1)
         self.assertEqual(stats["no_usage"], 2)
+
+    def test_codex_empty_snapshot_needs_matching_cumulative_evidence(self):
+        def sample(base, empty=False):
+            row = event(base + 10)
+            info = row["payload"]["info"]
+            info["total_token_usage"].update(
+                input_tokens=base, output_tokens=10, cached_input_tokens=20
+            )
+            if empty:
+                info["last_token_usage"] = {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cached_input_tokens": 0,
+                    "cache_write_input_tokens": 0,
+                    "reasoning_output_tokens": 0,
+                    "total_tokens": 123,
+                }
+            return row
+
+        next_row = sample(120)
+        del next_row["payload"]["info"]["last_token_usage"]
+        path = self.save("same.jsonl", sample(100), sample(100, True), next_row)
+        rows, stats = ac.load([("Codex", path)])
+        self.assertEqual([x[-1] for x in rows], [(80, 20, 0, 10), (20, 0, 0, 0)])
+        self.assertEqual((stats["duplicates"], stats["invalid"]), (1, 0))
+
+    def test_codex_zero_components_with_unproven_totals_still_invalid(self):
+        def bad(n):
+            row = event(n)
+            row["payload"]["info"] = {
+                "last_token_usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 123},
+                "total_token_usage": {"input_tokens": n, "output_tokens": 0, "total_tokens": n},
+            }
+            return row
+
+        path = self.save("changed.jsonl", bad(100), event(110), bad(120))
+        rows, stats = ac.load([("Codex", path)])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((stats["duplicates"], stats["invalid"]), (0, 2))
 
     def test_undivided_total_alone_is_not_billable(self):
         x = event(200)

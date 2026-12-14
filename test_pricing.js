@@ -38,13 +38,35 @@ test('compare prices in displayed cents and preserve a zero baseline', () => {
   assert.equal(compareRates(usage,rates,1.009)[0].delta,0);
 });
 
-test('the offline demo reproduces the documented USD walkthrough', () => {
+test('default demo shows only the latest month with no account assumptions', () => {
+  const {readFileSync} = require('node:fs');
+  const {join} = require('node:path');
+  const {costCents} = require('./budget.js');
+  const html = readFileSync(join(__dirname,'demo.html'),'utf8');
+  const data = JSON.parse(html.match(/type="application\/json">(.+)<\/script>/)[1]);
+  assert.equal(data.first,'2026-12-01');
+  assert.equal(data.last,'2026-12-12');
+  assert.equal(data.fee,null);
+  const {selectRange}=require('./ranges.js');
+  const view=selectRange(data,data.first,data.last);
+  assert.equal(costCents(Object.values(view.costs).reduce((a,b)=>a+b)),1728);
+  assert.equal(view.tokens,Object.values(view.counts).reduce((a,b)=>a+b));
+});
+
+test('the detailed demo reproduces the documented USD walkthrough', t => {
   const {readFileSync} = require('node:fs');
   const {join} = require('node:path');
   const {costCents} = require('./budget.js');
   const {detectSpikes} = require('./spikes.js');
   const {compareWeeks} = require('./weekly.js');
-  const html = readFileSync(join(__dirname,'demo.html'),'utf8');
+  const {mkdtempSync,rmSync} = require('node:fs');
+  const {execFileSync} = require('node:child_process');
+  const dir = mkdtempSync(join(require('node:os').tmpdir(),'agentcost-test-'));
+  t.after(()=>rmSync(dir,{recursive:true}));
+  const file = join(dir,'detailed.html');
+  const python = process.env.PYTHON || (process.platform==='win32'?'python':'python3');
+  execFileSync(python,['-B',join(__dirname,'agentcost.py'),'--demo','--detailed','-o',file]);
+  const html = readFileSync(file,'utf8');
   const data = JSON.parse(html.match(/^const data = (.+);$/m)[1]);
   const prices = new Map(Object.entries(data.rates));
   const totals = {input:0,read:0,write:0,output:0};

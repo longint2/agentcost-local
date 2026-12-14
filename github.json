@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-14",
+  "items": {
+    "github-Free": [
+      "GitHub Copilot Free",
+      0,
+      null
+    ],
+    "github-Student": [
+      "GitHub Copilot Student",
+      0,
+      null
+    ],
+    "github-Pro": [
+      "GitHub Copilot Pro",
+      10.0,
+      null
+    ],
+    "github-Pro+": [
+      "GitHub Copilot Pro+",
+      39.0,
+      null
+    ],
+    "github-Max": [
+      "GitHub Copilot Max",
+      100.0,
+      null
+    ],
+    "github-Business": [
+      "GitHub Copilot Business",
+      19.0,
+      null
+    ],
+    "github-Enterprise": [
+      "GitHub Copilot Enterprise",
+      39.0,
+      null
+    ]
+  }
+}

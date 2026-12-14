@@ -172,7 +172,7 @@ def display(frame, zh=False):
     return "\n".join(lines)
 
 
-def watch(roots, rates, args):
+def watch(roots, rates, args, db=None):
     if not args.demo:
         from watch_cache import WatchCache
 
@@ -196,8 +196,19 @@ def watch(roots, rates, args):
             else:
                 records, stats = cache.refresh()
                 now = datetime.now(timezone.utc)
+            current_rates = rates
+            if db:
+                from catalog import priced_records
+
+                current_rates = rates.copy()
+                records = priced_records(records, db, current_rates, rates)
             frame = snapshot(
-                records, stats, rates, now, utc=args.utc or args.demo, demo=args.demo
+                records,
+                stats,
+                current_rates,
+                now,
+                utc=args.utc or args.demo,
+                demo=args.demo,
             )
             if args.json:
                 print(json.dumps(frame, allow_nan=False), flush=True)

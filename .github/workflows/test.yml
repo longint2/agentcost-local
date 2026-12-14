@@ -24,10 +24,14 @@ jobs:
       - run: python -B agentcost.py --demo --share -o shared.html
       - run: python -B agentcost.py --demo --watch --once --json
       - if: runner.os == 'macOS'
-        run: swiftc -typecheck MenuBar.swift
+        run: |
+          swiftc -typecheck MenuBar.swift
+          swiftc -D AGENTCOST_APP -typecheck MenuBar.swift
       - if: matrix.python == '3.14'
         run: |
           node --check report.js
-          node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
+          node --check statement.js
+          python -B agentcost.py --demo --detailed -o detailed.html
+          node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js test_subscription.js test_ranges.js
           python -B agentcost.py --demo -o rebuilt.html
           cmp demo.html rebuilt.html

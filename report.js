@@ -53,7 +53,7 @@ function initialize() {
     $('demoDownload').textContent = t('Download toolkit','下载完整工具');
   }
   const copy = {
-    title:t('Usage overview','编程助手用量'), language:t('中文','English'),
+    title:t('Usage breakdown','用量明细'), expand:t('Detailed analysis','查看详细分析'), language:t('中文','English'),
     badge:data.shared ? t('Reduced report','精简分享版') :
       data.demo ? t('Demo · fictional rates','合成演示 · 虚构费率') : t('Offline snapshot','本地快照'),
     reset:t('Reset','重置'),edit:t('Edit rates','调整费率'),
@@ -121,6 +121,7 @@ function initialize() {
   $('foot').textContent = t('Periods end on the latest log date. ','时间范围以最后一条日志为准。') +
     (data.shared ? t('Projects, models and prices omitted. Dates, tools and usage remain visible.','已移除项目、模型与价格，仍包含日期、工具及用量。') :
     info + t(' Estimates cover token rates only. The full dataset stays embedded when filtered.','估算仅包含 Token 费用。筛选不会删除报告内嵌的其他记录。'));
+  setupSubscription();
   draw();
 }
 
@@ -533,6 +534,7 @@ function draw() {
   document.querySelector('.ring').style.background = n ? 'conic-gradient('+slices.join(',')+')' : '#edf0f5';
   $('ringNum').textContent = compact(n);
   $('ringText').textContent = 'Tokens';
+  renderSubscription();
   renderBudget(rows,dateIndex(end)-dateIndex(start)+1);
   const spikes = renderSpikes(filtered,start);
   renderChart(rows,start,spikes);
@@ -594,10 +596,13 @@ $('form').onsubmit = event=>{
 $('download').onclick = ()=>{
   const next = readForm();
   if (!next) return;
-  const text = JSON.stringify(Object.fromEntries(next),null,2);
+  saveSettings(Object.fromEntries(next),'rates.json');
+};
+function saveSettings(obj,filename) {
+  const text = JSON.stringify(obj,null,2);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
-  link.download = 'rates.json';
+  link.download = filename;
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
@@ -605,10 +610,240 @@ $('language').onclick = ()=>{ zh = !zh; initialize(); };
 $('vol').onclick = ()=>{ dollars = false; draw(); };
 $('usd').onclick = ()=>{ dollars = true; draw(); };
 $('reset').onclick = ()=>{
-  for (const el of document.querySelectorAll('select')) el.selectedIndex = 0;
+  for (const el of document.querySelectorAll('.filters select')) el.selectedIndex = 0;
   group = data.shared ? 'tool' : 'project';
   weeklyGroup = group;
   dollars = false;
   draw();
 };
+let subReady=false;
+const subPresets=()=>data.catalog?.plans || {};
+function presetPrice() {
+  const selected=subPresets()[$('plan').value];
+  const mode=$('billing').value;
+  const value=mode==='custom' ? null : selected?.[mode==='year'?2:1];
+  return value==null ? '' : String(value);
+}
+function loadFee() {
+  $('fee').value=presetPrice();
+}
+function setupSubscription() {
+  $('subData').hidden=data.shared;
+  if (data.shared) return;
+  $('subscription').hidden=false;
+  const copy={
+    savePlan:t('Download settings','下载设置'),
+    subToolLabel:t('Usage source','用量来源'),planLabel:t('Plan · editable price','套餐 · 可改为实付价'),
+    billingLabel:t('Billing','付费方式'),seatLabel:t('Seats covered by these logs','日志对应席位数'),
+    extraLabel:t('Extra spend this period · USD','本期额外支出合计 · 美元'),
+    asOfLabel:t('Month containing this date','选择账期内任意一天'),renewLabel:t('Renewal day · 1–31','每月续费日 · 1–31'),
+    fromLabel:t('First date','起始日'),toLabel:t('Last date','结束日'),
+    fxLabel:t('Optional · CNY per USD','可选 · 1 美元折合人民币'),
+    subHelp:t('Annual fees are divided by 12. Save subscription.json beside the Mac launcher to reuse these settings. Extra charges apply once.',
+      '年费按 12 个月分摊。将设置文件放到 Mac 启动脚本旁即可复用，额外支出仅计本期。')
+  };
+  for (const [k,v] of Object.entries(copy)) $(k).textContent=v;
+  const tools=objects('tool');
+  $('subToolField').hidden=tools.length===1;
+  $('fee').placeholder=t('Amount','填金额');
+  function populate(id,options,fallback) {
+    const s=$(id), previous=subReady?s.value:fallback;
+    s.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+    s.value=previous;
+  }
+  populate('subTool',[...tools.map(x=>[x,x]),['',t('All sources combined','合并所有来源')]],
+    tools.includes('Codex')?'Codex':tools[0]);
+  populate('plan',[['',t('Custom · any provider','自定义 · 任意厂商')],
+    ...Object.entries(subPresets()).map(([key,[name]])=>[key,name])],'');
+  populate('billing',[['month',t('Monthly','按月')],['year',t('Annual · monthly share','按年 · 折算月费')],
+    ['custom',t('Custom dates · full fee','自选日期 · 整期费用')]],'month');
+  if (!subReady) {
+    $('asOf').value=end;
+    $('subFrom').value=end.slice(0,8)+'01';
+    $('subTo').value=end;
+    $('subEditor').hidden=true;
+    if (data.demo) { $('fee').value='20'; $('renew').value='13'; }
+    if(data.subscription) {
+      for(const key of ['tool','plan','billing','seats','renew','fx'])
+        $(key==='tool'?'subTool':key).value=data.subscription[key];
+      $('fee').value=data.subscription.fee || presetPrice();
+    }
+    subReady=true;
+  }
+  $('savePlan').onclick=()=>{
+    if ($('savePlan').disabled) return;
+    const doc={tool:$('subTool').value};
+    for(const id of ['plan','billing','seats','renew','fx']) doc[id]=$(id).value.trim();
+    doc.seats=String(Number(doc.seats));
+    doc.renew=String(Number(doc.renew));
+    const price=parseBudget($('fee').value) || 0;
+    doc.fee=Number(presetPrice())===price/100 && presetPrice()!=='' ? '' : usdCents(price).slice(1);
+    saveSettings(doc,'subscription.json');
+  };
+  $('subToggle').onclick=()=>{
+    $('subEditor').hidden=!$('subEditor').hidden;
+    renderSubscription();
+  };
+  for (const el of document.querySelectorAll('#subEditor input, #fee')) el.oninput=renderSubscription;
+  $('subTool').onchange=()=>{
+    $('plan').value='';
+    $('extra').value='0';
+    $('seats').value='1';
+    $('fee').value='';
+    renderSubscription();
+  };
+  $('plan').onchange=$('billing').onchange=()=>{
+    loadFee();
+    renderSubscription();
+  };
+  const c=data.catalog, d=c?.dates;
+  $('subSource').textContent=data.demo?t('Sample usage and model rates · how this works','合成用量与虚构模型费率 · 计算说明'):
+    t('Price sources · ','价格来源 · ')+(c?.auto?t('Daily checks on startup','启动时每日检查'):t('Offline','离线模式'));
+  $('subNote').textContent=(d?t('Models.dev rates ','Models.dev 模型费率 ')+d.models+
+    t(' · GeekInData AI (ai.geekindata.com, CC BY 4.0, adapted) personal / team ',' · GeekInData AI（ai.geekindata.com，CC BY 4.0，已整理）个人 / 团队 ')+d.personal+' / '+d.teams+
+    ' · GitHub '+d.github+' · Kiro '+d.kiro+'. ' : '')+
+    t('Local overrides win. Standard text rates use the logged input count per record for available tiers. Missing cache prices use regular input. Speed, regional terms, tools and credits can change actual charges. This offline file never refreshes itself. Run python3 agentcost.py --updates on to enable daily price checks when generating new reports.',
+      '手动费率优先。按标准文本价估算，有阶梯时按单条记录的输入量计算。缺少缓存单价时按普通输入价。加速模式、地区、工具和积分会影响实付。离线文件不会自行更新。运行 python3 agentcost.py --updates on 可在生成新报告时每日检查价格。');
+}
+// The headline follows the billing cycle. Drill-down filters never alter it.
+function summaryDate(value,year=false) {
+  return new Intl.DateTimeFormat(zh?'zh-CN':'en-US',{
+    timeZone:'UTC', month:'short', day:'numeric', year:year?'numeric':undefined
+  }).format(new Date(value+'T00:00:00Z'));
+}
+function readableTokens(n) {
+  if (!zh) return compact(n);
+  const unit=n>=1e8?1e8:n>=1e4?1e4:1;
+  return (n/unit).toLocaleString('zh-CN',{maximumFractionDigits:2})+
+    (unit===1e8?' 亿':unit===1e4?' 万':'');
+}
+
+function miniChart(daily,priced) {
+  const chart=$('miniBars'), caption=$('miniCaption');
+  chart.replaceChildren();
+  $('history').hidden=daily.size<2;
+  if (daily.size<2) return;
+  const dates=[...daily.keys()].sort();
+  const first=dateIndex(dates[0]),last=dateIndex(dates[dates.length-1]);
+  const step=Math.ceil((last-first+1)/31);
+  const bins=Array.from({length:Math.ceil((last-first+1)/step)},()=>null);
+  for (const [date,entry] of daily) {
+    const i=Math.floor((dateIndex(date)-first)/step);
+    bins[i]=(bins[i]||0)+(priced?entry.usd:entry.tokens);
+  }
+  const peak=Math.max(...bins);
+  const label=step===1?t('Daily ','每日'):t(step+'-day ','每 '+step+' 天');
+  caption.textContent=label+(priced?t('API value','估值'):t('tokens','用量'));
+  bins.forEach((value,i)=>{
+    const bin=add(chart,'div');
+    if (value===null) return;
+    const from=first+step*i;
+    const range=summaryDate(day(from))+(step===1?'':' – '+summaryDate(day(Math.min(last,from+step-1))));
+    bin.title=range+' · '+(priced?money(value):exact(value)+' tokens');
+    const bar=add(bin,'i');
+    bar.style.height=peak?100*value/peak+'%':'0%';
+    if (i===bins.length-1) bar.className='latest';
+  });
+}
+
+function renderSubscription() {
+  const shared=data.shared, mode=$('billing').value, custom=mode==='custom', annual=mode==='year';
+  const tool=shared?'':$('subTool').value;
+  const period=shared?{start:data.rows[0].day,end}:custom
+    ?{start:$('subFrom').value,end:$('subTo').value}
+    :planCycle($('asOf').value,Number($('renew').value));
+  const content=$('subContent'),warn=$('overviewWarning');
+  content.replaceChildren();
+  $('planDetails').textContent='';
+  $('savePlan').disabled=true;
+  $('figures').replaceChildren();
+  warn.replaceChildren();
+  warn.hidden=true;
+  const notice=msg=>{warn.hidden=false;add(warn,'div',msg);};
+  const expanded=!$('subEditor').hidden;
+  $('subToggle').textContent=expanded?t('Collapse','收起'):t('Plan settings','套餐设置');
+  $('subToggle').setAttribute('aria-expanded',expanded);
+  for(const id of ['fromField','toField']) $(id).hidden=!custom;
+  for(const id of ['renewField','asOfField']) $(id).hidden=custom;
+  const seats=Number($('seats').value);
+  $('feeLabel').textContent=(annual?t('Annual fee','年费'):custom?t('Period fee','本期费用'):t('Monthly fee','月费'))+
+    (seats>1?t(' per seat',' / 席'):'');
+  const scope=tool||t('All tools','全部工具');
+  $('summaryTitle').textContent=scope;
+  $('periodLabel').textContent='';
+  $('headline').textContent='—';
+  $('valueHint').textContent='';
+  $('history').hidden=true;
+  if (!period?.start || !period.end || period.start>period.end) {
+    notice(t('Check your billing dates.','请检查账期起止日期和续费日。'));return;
+  }
+  const daily=new Map();
+  let tokens=0,missing=false,unknownOrigin=false,value=0;
+  for (const row of data.rows) {
+    if ((tool && row.tool!==tool) || row.day<period.start || row.day>period.end) continue;
+    const entry=daily.get(row.day)||{tokens:0,usd:0};
+    const cost=priceUsage(row,prices.get(row.model));
+    if (cost===null) missing=true;
+    if (row.project===projectOrigin) unknownOrigin=true;
+    entry.tokens+=total(row);
+    tokens+=total(row);
+    entry.usd+=cost??0;
+    value+=cost??0;
+    daily.set(row.day,entry);
+  }
+  const days=[...daily.keys()].sort(), first=days[0],last=days[days.length-1];
+  if (!last) {notice(t('No usage recorded for this period.','本期未找到用量记录。'));return;}
+  const priced=!shared && !missing && Number.isSafeInteger(costCents(value));
+  $('summaryTitle').textContent=scope+' · '+(priced?t('Estimated API value','API 等价估值'):t('Token usage','Token 用量'));
+  $('periodLabel').textContent=summaryDate(first,true)+(first===last?'':' – '+summaryDate(last,first.slice(0,4)!==last.slice(0,4)));
+  $('headline').textContent=priced?money(value):readableTokens(tokens);
+  $('headline').title=exact(tokens)+' tokens';
+  $('valueHint').textContent=priced?t('Estimated at API rates. Actual charges may differ.','按 API 单价折算，实际扣费以账单为准。'):
+    shared?t('Shared usage summary','精简用量摘要'):t('API estimate unavailable','暂时无法计算完整估值');
+  miniChart(daily,priced);
+  const dateNow=new Date();
+  const today=day(Math.floor((dateNow.getTime()-(data.utc?0:dateNow.getTimezoneOffset()*60000))/86400000));
+  const latest=last===today && !data.demo?t('Today','今日'):summaryDate(last);
+  const figure=(title,text,tooltip)=>{
+    const cell=add($('figures'),'div');
+    add(cell,'span',title);
+    add(cell,'b',text).title=tooltip||text;
+  };
+  const recent=daily.get(last);
+  figure(latest+(priced?t(' · value','估值'):t(' · tokens','用量')),priced?money(recent.usd):readableTokens(recent.tokens),exact(recent.tokens)+' tokens');
+  if (priced) figure(t('Total tokens','累计 Token'),readableTokens(tokens),exact(tokens));
+  else figure(t('Active days','活跃天数'),String(days.length));
+  if (shared) return;
+  const stats=data.stats||{};
+  if(!priced) {
+    notice(missing?t('Some rates are missing.','部分模型缺少单价。'):t('Estimate out of range.','估值超出范围。'));
+    add(warn,'button',t('Edit rates','补充费率')).onclick=editRates;
+  }
+  if(unknownOrigin||stats.invalid||stats.unreadable) notice(t('Some usage may be missing or duplicated. The multiple is unavailable.',
+    '记录可能缺失或重复，暂不计算倍数。'));
+  else if(stats.no_usage) notice(t('Some events lacked token counts.','部分事件缺少 Token 计数。'));
+  const parseAmount=id=>/^(0+([.]0{1,2})?|[.]0{1,2})$/.test($(id).value.trim())?0:parseBudget($(id).value);
+  const fee=parseAmount('fee'),extra=parseAmount('extra'),fx=$('fx').value.trim();
+  if(seats<1 || !Number.isSafeInteger(seats) || seats>100000 || extra===null ||
+      (fx && (!/^\d+(\.\d{1,6})?$/.test(fx) || Number(fx)<=0 || Number(fx)>100000))) {
+    notice(t('Check seats, extra charges and exchange rate.','请检查席位数、额外支出和汇率。'));return;
+  }
+  if (fx && priced) $('valueHint').textContent='≈ ¥'+(value*Number(fx)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' · '+$('valueHint').textContent;
+  if (fee===null) {
+    content.textContent=$('fee').value?t('Use up to two decimal places.','请填非负金额，最多两位小数。'):
+      priced?t('Enter a fee to compare.','填入金额即可对比。'):'';
+    return;
+  }
+  const x=subscriptionValue(data.rows,prices,{...period,fee,extra,seats,annual,tool},data.stats);
+  if(!x){notice(t('Amount out of range.','金额超出范围。'));return;}
+  $('savePlan').disabled=custom || !tool;
+  if (x.multiple!==null) {
+    const baseline=annual || seats>1 || extra || custom ? t('period spend','本期支出'):t('monthly fee','月费');
+    add(content,'span',t('Value vs '+baseline+' ','估值相当于'+baseline+'的 '));
+    add(content,'b',x.multiple.toFixed(2)+(zh?' 倍':'×'));
+  } else if (!x.spend) content.textContent=t('No fee to compare.','零支出不计算倍数。');
+  const details=[period.start+' – '+period.end,t('Spend ','支出 ')+usdCents(x.spend)];
+  if (x.difference!==null) details.push(t('Difference ','差额 ')+signed(x.difference,usdCents));
+  $('planDetails').textContent=details.join(' · ');
+}
 initialize();

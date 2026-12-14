@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-14",
+  "items": {
+    "kiro-Free": [
+      "Kiro Free",
+      0.0,
+      null
+    ],
+    "kiro-Pro": [
+      "Kiro Pro",
+      20.0,
+      null
+    ],
+    "kiro-Pro+": [
+      "Kiro Pro+",
+      40.0,
+      null
+    ],
+    "kiro-Pro Max": [
+      "Kiro Pro Max",
+      100.0,
+      null
+    ],
+    "kiro-Power": [
+      "Kiro Power",
+      200.0,
+      null
+    ],
+    "kiro-Team pool": [
+      "Kiro Team pool",
+      20.0,
+      null
+    ]
+  }
+}

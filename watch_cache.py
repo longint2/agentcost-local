@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 
-from agentcost import resolve_forks, scan
+from agentcost import (
+    _linked,
+    discover_logs,
+    log_stream,
+    merge_records,
+    resolve_forks,
+    scan,
+)
 
 
 @dataclass(frozen=True)
@@ -20,40 +27,6 @@ class _Snapshot:
 def _version(info):
     # Size and mtime alone miss atomic replacements preserving both.
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-
-
-def _linked(info):
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
-
-
-def _sources(root, stats):
-    """Discover regular files without descending through links or junctions."""
-    folders = [root]
-    files = []
-    while folders:
-        path = folders.pop()
-        try:
-            info = path.lstat()
-            if _linked(info):
-                stats["unreadable"] += 1
-            elif stat.S_ISREG(info.st_mode):
-                # A single explicit input may have any extension.
-                files.append((path, info))
-            elif stat.S_ISDIR(info.st_mode):
-                with os.scandir(path) as entries:
-                    for entry in entries:
-                        if entry.is_dir(follow_symlinks=False) or entry.name.endswith(".jsonl"):
-                            folders.append(Path(entry.path))
-            else:
-                stats["unreadable"] += 1
-        except FileNotFoundError:
-            # A rotating file or an optional source folder can disappear.
-            continue
-        except OSError:
-            stats["unreadable"] += 1
-    return sorted(files)
 
 
 def _lines(handle, length):
@@ -86,17 +59,18 @@ def _read(tool, path):
             # then compare the two versions from each API independently.
             if not os.path.samestat(before, opened) or opened.st_size != before.st_size:
                 continue
-            scan(
-                _lines(handle, before.st_size),
-                path,
-                tool,
-                records,
-                stats,
-                names=False,
-                utc=True,
-                defer_forks=True,
-                timed=True,
-            )
+            with log_stream(handle, path) as stream:
+                scan(
+                    _lines(handle, before.st_size) if stream is handle else stream,
+                    path,
+                    tool,
+                    records,
+                    stats,
+                    names=False,
+                    utc=True,
+                    defer_forks=True,
+                    timed=True,
+                )
             after = os.fstat(handle.fileno())
         current = path.lstat()
         if _version(after) == _version(opened) and _version(current) == version:
@@ -122,7 +96,7 @@ class WatchCache:
     def _refresh(self):
         current, records, stats = {}, {}, Counter()
         for tool, root in self._roots:
-            for path, info in _sources(root, stats):
+            for path, info in discover_logs(root, stats, tool):
                 source = (tool, path)
                 if source in current:
                     continue
@@ -136,12 +110,7 @@ class WatchCache:
                         continue
                 current[source] = snapshot
                 stats.update(snapshot.stats)
-                for key, row in snapshot.records.items():
-                    if key in records:
-                        stats["duplicates"] += 1
-                        if tool == "Codex" or sum(records[key][-1]) >= sum(row[-1]):
-                            continue
-                    records[key] = row
+                merge_records(records, snapshot.records, stats)
 
         # Reconciliation deletes replay keys and relabels uncertain origins.
         # Only mutate the merged mapping, so a parent log can appear or vanish.

@@ -1,0 +1,12 @@
+{"date":"2026-12-13","items":{
+"chatgpt-business-premium":["ChatGPT Business: Premium seat", 125, 1200],
+"chatgpt-business-standard":["ChatGPT Business: Standard seat", 25, 240],
+"chatgpt-enterprise":["ChatGPT Enterprise", null, null],
+"claude-enterprise":["Claude Enterprise (self-serve / sales-assisted)", null, null],
+"claude-team-premium":["Claude Team: Premium seat", 125, 1200],
+"claude-team-standard":["Claude Team: Standard seat", 25, 240],
+"gemini-enterprise-business":["Gemini Gemini Enterprise: Business edition", null, null],
+"gemini-enterprise-standard":["Gemini Gemini Enterprise: Standard / Plus editions", null, null],
+"grok-enterprise":["Grok Enterprise", null, null],
+"grok-teams":["Grok Teams (Premium / Super / Ultra seats)", null, null]
+}}

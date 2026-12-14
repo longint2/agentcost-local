@@ -2,17 +2,86 @@
 
 [简体中文](README.zh-CN.md) · [Try in your browser](https://longint2.github.io/agentcost-local/) · [Download the demo](https://github.com/longint2/agentcost-local/releases/latest/download/demo.html) · [Download the toolkit](https://github.com/longint2/agentcost-local/releases/latest/download/agentcost-local.zip)
 
-**Which project used the most tokens this week? What would that usage cost at your rates?** Watch local Codex and Claude Code usage in a terminal or the macOS menu bar, then explore it in one offline HTML report. Spot daily cost spikes, compare weekly spending, try other model rates and check a budget before sharing a reduced report.
+**What would your coding sessions cost at API rates?** AgentCost turns local usage logs into a single offline page. See token volume, estimated USD value, where it went and how it compares with a subscription.
 
-Python 3.9+ · Standard library for CLI and reports · No account or API keys · English and Chinese
+Python 3.9+ · zstd for compressed Codex history · No account or API keys · English and Chinese
 
-![Offline dashboard with a daily cost spike, a weekly cost comparison and a $50 budget at fictional rates](docs/preview.png)
+![Sample report comparing the API value of input, cache and output with daily totals by tool](docs/preview.png)
 
-## Start with sample data
+## Try it
 
-[Watch the 30-second walkthrough](https://longint2.github.io/agentcost-local/watch/) with English subtitles, or [step through the nested-fork example](https://longint2.github.io/agentcost-local/forks/) in Chinese. Toggle the three counting methods to see how 10 log entries represent five requests.
+Download the repository and open [demo.html](demo.html). The sample uses fictional rates and synthetic logs. No files are scanned. Select a day to see its breakdown, then select it again or press Escape to return to the whole period.
 
-Open [demo.html](demo.html) after downloading the repository. The sample contains synthetic events and fictional prices. It never scans your machine.
+~~~sh
+git clone https://github.com/longint2/agentcost-local.git
+cd agentcost-local
+python3 -B agentcost.py
+~~~
+
+Open **agentcost.html** in a modern browser. Windows users can run `py -3 agentcost.py`. On macOS, double-click `AgentCost.command` to generate and open a timestamped report. It picks up a local `rates.json` if present. The CLI refuses to overwrite existing files. Choose a new name with `-o`.
+
+The default report and monitor discover the same three sources.
+
+| Source | Log locations |
+| --- | --- |
+| Codex | `sessions` and `archived_sessions` under `$CODEX_HOME` or `~/.codex` |
+| Claude Code | `~/.claude/projects` and `$XDG_CONFIG_HOME/claude/projects` (normally `~/.config/claude/projects`), including nested subagents. When set, [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/settings) selects its own `projects` directory instead. |
+| Antigravity | `~/.gemini/antigravity/brain` |
+
+**Missing a tool?** Run `python3 -B agentcost.py --check`. This offline scan prints file counts, date coverage, deduplicated records, tokens and skipped counts by tool. It writes no report and prints no file paths or conversation content. Check **All** in the date picker for older records. An existing HTML file remains a snapshot.
+
+Explicit sources replace defaults. Use `--codex-history` or `--claude-history` for automatic detection of one source. Repeat `--claude` to combine folders or files from several profiles. Codex and Claude Code support JSONL, gzip (`.jsonl.gz`) and Zstandard (`.jsonl.zst`, requires the `zstd` executable). Corrupt archives or missing decoders are reported. The scanner skips links and junctions. Point it directly at the target directory.
+
+~~~sh
+python3 -B agentcost.py --check
+python3 -B agentcost.py --claude-history -o claude-only.html
+python3 -B agentcost.py --claude ~/.claude/projects --claude ~/work-profile/projects -o profiles.html
+python3 agentcost.py --codex-history --antigravity ~/.gemini/antigravity/brain -o combined.html
+python3 agentcost.py --codex ~/.codex/sessions --utc -o codex-utc.html
+python3 agentcost.py --claude ~/.claude/projects --detailed --names -o claude.html
+python3 agentcost.py --rates rates.json --json -o daily.json
+python3 agentcost.py --share -o team.html
+~~~
+
+## Read the estimate
+
+The default report uses the calendar month containing the latest log entry. The dates show the first and last recorded days in that period. A single tool shows a breakdown by model. With multiple tools, it shows each tool’s share. If rates are missing, the chart and shares use tokens. The full token count includes unpriced models. Dollar amounts then cover only the priced portion of each tool or model.
+
+Click the date at the top right to choose **From** and **Through**, then **Apply**. Both dates count. Select the same day twice for a single-day total. The 7-day and 30-day shortcuts end on the latest log date and stop at the earliest available record. **All** includes all dates in the file. **This cycle** restores the initial view. Longer ranges group adjacent days in the chart while keeping the exact totals. The file is a snapshot. Generate another one to include new activity.
+
+For a custom interval, compare against the amount paid for that entire period. The monthly fee returns when you return to the original dates.
+
+**Compare monthly fee** divides the API estimate by a monthly amount in USD. For one tool, type a plan name to search offline monthly list prices per seat, or enter an amount directly. For multiple tools, use their combined fees. This optional calculation stays in the tab and resets on reload. For example, the December 1–12 sample is worth **$17.28** at fictional API rates. Compared with a hypothetical $20 monthly cost, that is **0.86×** so far. Zero fees have no multiple.
+
+Only recorded activity counts. Logs cannot distinguish subscriptions from API charges or separate accounts using the same tool. Check the provider’s bill for actual charges and remaining allowance.
+
+### Reuse a subscription
+
+Run `python3 agentcost.py --detailed -o analysis.html`. Under **Plan settings**, choose a source, preset or custom price, renewal day and seat count. Save **subscription.json** beside the Mac launcher or pass `--subscription subscription.json` on the command line. The next default report uses that source and its most recent billing cycle. Annual costs are divided by 12. Unedited presets follow price updates. Custom amounts stay fixed. Use the detailed report for one-off charges, per-seat price adjustments or currency conversion.
+
+### Price updates
+
+A fresh install uses bundled offline prices. On macOS, double-click **UpdatePrices.command** once to enable automatic checks. Run these commands separately. They never scan logs.
+
+~~~sh
+python3 agentcost.py --updates on
+python3 agentcost.py --updates now
+python3 agentcost.py --updates off
+~~~
+
+Use `on` to refresh now and enable daily checks, `now` for one refresh, and `off` to stop checks. At report or monitor startup, enabled checks refresh sources older than 24 hours. No background service runs. Requests download public files without sending model names, logs or settings. Hosts can see your IP. Failed refreshes fall back to cached or bundled prices. The cache lives in `.agentcost-cache` beside the script. Generate a new report to see updated rates. The HTML, demo and reduced reports stay offline.
+
+- [Sources and licenses](THIRD_PARTY.md) cover models.dev rates, GeekInData AI lists for ChatGPT, Claude, Gemini and Grok, plus GitHub Copilot and Kiro pricing pages. Prices can lag. Dates show source checks or local retrieval. Enter negotiated, unknown annual or unlisted prices yourself.
+- Standard text rates use explicit context thresholds per observed input record. Longer requests get distinct rate rows. Cumulative deltas may span requests. Missing cache prices use regular input. Speed tiers, retention, tools and historical changes may affect actual prices. Local `--rates` overrides win. An override for the base model alone fixes its rate across context lengths.
+- Codex, Antigravity and Claude Code have native readers. For other tools, supply UTF-8 JSONL with one request per line and an explicit time zone. Input excludes cache reads and writes. Repeated IDs per tool keep the largest token total. Repeat `--usage` for additional sources. Explicit inputs replace default paths. Prefer `provider/model` to match a specific provider.
+
+~~~json
+{"id":"sample-1","timestamp":"2026-12-14T08:00:00Z","model":"openai/gpt-6.3-astra","usage":{"input":20000,"read":80000,"write":0,"output":10000}}
+~~~
+
+~~~sh
+python3 agentcost.py --usage Example usage.jsonl -o example.html
+~~~
 
 ## Watch usage as logs change
 
@@ -22,7 +91,7 @@ Try a simulated stream first. Each refresh advances the sample clock one minute.
 python3 -B agentcost.py --demo --watch --interval 2
 ~~~
 
-The first frame shows 26,500 tokens in five minutes, an average of 5,300 tokens/minute. For your own logs, omit `--demo`. Add `--rates rates.json` for USD estimates. Rates load at startup.
+The first frame shows 26,500 tokens in five minutes, an average of 5,300 tokens/minute. For your own logs, omit `--demo`. Add `--rates rates.json` to override bundled prices. Rates load at startup.
 
 ~~~sh
 python3 -B agentcost.py --watch
@@ -37,25 +106,15 @@ python3 -B agentcost.py --watch --once --json
 
 ### Optional macOS menu bar
 
-With Python and Apple's Command Line Tools for Swift installed, run `bash AgentCostMenu.command --demo` for a preview. Double-click **AgentCostMenu.command** for local logs or run it with Bash. It reads a sibling `rates.json` when present. The title shows today's estimated USD or token volume when rates are missing. Click the item for recent usage and **Quit AgentCost**. Keep its Terminal window open while using it. This launcher does not install a background service.
+With Python and Apple's Command Line Tools for Swift installed, run `bash AgentCostMenu.command --demo` for a preview. Double-click **AgentCostMenu.command** for local logs or run it with Bash. It reads a sibling `rates.json` when present. The title shows today's estimated USD or token volume when rates are missing. Click the item for recent usage, an all-tools report, a separate report for one tool or **Quit AgentCost**. Reports created from the menu go into `Reports/`. A saved subscription applies only to a matching single-tool menu report. Keep its Terminal window open while using it. This launcher does not install a background service.
 
-## Generate your own report
+## Detailed analysis
 
-~~~sh
-git clone https://github.com/longint2/agentcost-local.git
-cd agentcost-local
-python3 -B agentcost.py
-~~~
-
-Open **agentcost.html** in a modern browser. Windows users can run `py -3 agentcost.py`. On macOS, double-click `AgentCost.command` to generate and open a timestamped report. It picks up a local `rates.json` if present. The CLI refuses to overwrite existing files. Choose a new name with `-o`.
-
-By default, the CLI scans JSONL files under `~/.codex/sessions` (or `$CODEX_HOME/sessions`) and `~/.claude/projects`. Pass one or both source options to restrict the scan. Each accepts a directory or a single file.
+For project filters, budgets and comparisons across all recorded dates, generate a separate report. The examples below use the full 30 days of synthetic data, including November. The December statement above uses 12 days.
 
 ~~~sh
-python3 agentcost.py --codex ~/.codex/sessions --utc -o codex-utc.html
-python3 agentcost.py --claude ~/.claude/projects --names -o claude.html
-python3 agentcost.py --rates rates.json --json -o daily.json
-python3 agentcost.py --share -o team.html
+python3 -B agentcost.py --demo --detailed -o analysis-demo.html
+python3 -B agentcost.py --detailed -o analysis.html
 ~~~
 
 ### Check a USD budget
@@ -112,11 +171,12 @@ The estimate is the sum of each token category times its rate, divided by one mi
 
 | Output | Included |
 | --- | --- |
-| Default | Dates, tools, project hashes, model names, usage, scan counts, configured rates for matching models |
-| `--names` | Also includes the last directory component |
-| `--share` | Daily usage and record counts by tool. Omits model names, project identifiers, scan details and rates |
+| Default HTML | All available dates for the included sources, daily estimates and tokens by tool or model, category totals and any loaded monthly cost and public monthly price suggestions |
+| `--detailed` or `--json` | All dates, tools, project hashes, model names, usage, scan counts, rates and any loaded settings |
+| `--names` | Adds the last directory component to detailed or JSON reports |
+| `--share` | Only daily token totals by tool for the latest log month in default HTML. Detailed and JSON exports cover all dates and include record counts. All reduced reports omit models, projects, scan details, settings and rates |
 
-Reports embed all rows in the file. Filtering only changes the view. Directory hashes are short and deterministic, so they can be guessed. Even a reduced report reveals activity dates and volume. Review the file before sharing. Keep personal reports and rate files out of version control.
+Selecting dates only changes the view. A default report still includes other dates. Detailed reports embed all rows in the file. Directory hashes are short and deterministic, so they can be guessed. Even a reduced report reveals activity dates and volume. Review the file before sharing. Keep personal reports and rate files out of version control.
 
 ### Counting rules
 
@@ -124,8 +184,9 @@ Reports embed all rows in the file. Filtering only changes the view. Directory h
 - **Codex forks** keep the first session ID as the file owner. Later metadata can belong to copied history. The scanner checks recorded boundaries and compares candidate replays against the original session using turn IDs or matching event and context data. Two new turns can reach the same cumulative count independently. For example, if A used 220 tokens before a fork and A and B each use another 110, the expected split is A 330, B 110.
 - **Nested forks** can copy more than one session header. In the [regression test](test_agentcost.py), A uses 220 tokens before B forks. A and B each add 110. C copies B and adds 110. The result is **550** across three projects. A replay of B's request in C needs evidence of the direct parent, the same source, counter epoch, position, turn ID and all four usage counts. Conflicting usage stays visible as uncertain. Thanks to [blucca’s two-session example](https://github.com/openai/codex/discussions/67419#discussioncomment-20337437) for inspiring this test.
 - **Uncertain origin** includes samples the scanner cannot reliably attribute, for example when the parent log is missing. They remain in totals and can inflate estimates. Filter by this project to inspect them before sharing. In regular JSON reports, `stats.replayed` counts confirmed copies within `stats.duplicates`, and `stats.ambiguous` counts unresolved samples. Zero counters may be absent. Reduced reports omit these diagnostics.
-- **Claude Code** keeps the largest token total for each assistant message ID. It falls back to the event UUID or file and line. Cache reads and writes have separate counters.
-- **Cache read share** divides cache reads by all input categories. The ring shows shares of all tokens, including output. Usage records count deduplicated observations. They may differ from the number of prompts.
+- **Antigravity** uses only `<conversation>/.system_generated/logs/transcript.jsonl`. If the standard transcript is absent, the reader uses `transcript_full.jsonl` once. Numbered shards and database copies are excluded. For each model step with usage, input and cache reads are counted separately. Repeated step indices within one transcript keep the largest total. Failed steps with recorded usage are included. If an exact price is missing, recognized effort suffixes such as `-medium` and `-tiered-high` fall back to the base model's reference rate. These logs may omit background work.
+- **Claude Code** keeps the largest token total for each assistant message ID. It falls back to the event UUID or file and line. Cache reads and writes have separate counters. The 5-minute and 1-hour write counts are added only when their combined count is absent.
+- The default report separates regular input, cache reads, cache writes and output. In detailed analysis, **Cache read share** divides cache reads by all input categories. The ring shows shares of all tokens, including output. Usage records count deduplicated observations. They may differ from the number of prompts.
 - Logs are parsed on device. Message bodies and session IDs are excluded from reports. Missing files, copied histories, format changes or incomplete counters may affect results. Use `--utc` to group timestamps by UTC instead of local dates.
 
 ## Contribute
@@ -134,10 +195,12 @@ Reports embed all rows in the file. Filtering only changes the view. Directory h
 
 ~~~sh
 python3 -B -m unittest -v
-node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js
+node --test test_weekly.js test_budget.js test_spikes.js test_pricing.js test_subscription.js test_ranges.js
 python3 -B agentcost.py --demo -o rebuilt.html
 ~~~
 
-Node.js is only needed for the JavaScript tests. The full synthetic demo also uses `demo-nav.html`. The CLI embeds `report.css`, `budget.js`, `pricing.js`, `spikes.js`, `weekly.js` and `report.js` into `report.html`. When editing these files, regenerate the checked-in demo with synthetic data. CI checks it against a fresh build. Test both languages, missing prices and reduced reports in the browser.
+Node.js is needed for the JavaScript tests. The default report embeds `statement.css`, `ranges.js`, `statement.js` and a snapshot from `statement.py` in `statement.html`. The detailed version uses the separate `report.*` templates. Regenerate the checked-in `demo.html` using synthetic data after changing the default template. CI compares it to a fresh build. Test both languages, missing prices and reduced reports in the browser.
+
+[Watch the terminal monitor](https://longint2.github.io/agentcost-local/watch/) · [Explore nested forks](https://longint2.github.io/agentcost-local/forks/)
 
 [MIT](LICENSE)

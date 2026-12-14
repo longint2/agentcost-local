@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AgentCost</title>
+<style>/*STYLES*/</style>
+<main>
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#193b34"/><path d="M8 22v-5m8 5V8m8 14V12" fill="none" stroke="#aef7c3" stroke-width="4" stroke-linecap="round"/></svg>AgentCost</div>
+    <div class="period">
+      <button id="pick" aria-expanded="false" aria-controls="picker">
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="3"/><path d="M6 2v4m8-4v4M2 9h16"/></svg>
+        <span id="dates"></span><i></i>
+      </button>
+      <form id="picker" hidden novalidate>
+        <div class="presets">
+          <button type="button" id="cycle"></button>
+          <button type="button" id="week"></button>
+          <button type="button" id="month"></button>
+          <button type="button" id="all"></button>
+        </div>
+        <div class="bounds">
+          <label><span id="startLabel"></span><input type="date" id="start" required></label>
+          <label><span id="endLabel"></span><input type="date" id="end" required></label>
+        </div>
+        <p id="availability"></p>
+        <p id="rangeError" role="alert"></p>
+        <div class="actions"><button type="button" id="dismiss"></button><button id="update"></button></div>
+      </form>
+    </div>
+  </header>
+  <div id="demo" hidden></div>
+  <section id="empty" hidden><h1 id="noData"></h1><button id="restore"></button></section>
+  <div class="summary" id="summary">
+  <section class="lead">
+    <h1 id="title"></h1>
+    <strong id="value" aria-live="polite"></strong>
+    <div id="volume"></div>
+    <div id="compare" hidden>
+      <span id="comparison" role="status"></span>
+      <button id="enter"></button>
+      <form id="form" hidden>
+        <label for="fee" id="label"></label>
+        <span class="price"><span id="usd">$ </span><input id="fee" inputmode="decimal" autocomplete="off" maxlength="12"></span>
+        <button id="apply"></button>
+        <button type="button" id="cancel">×</button>
+        <div id="matches"></div>
+        <span id="error" role="alert"></span>
+      </form>
+    </div>
+    <p id="warning" role="status" hidden></p>
+  </section>
+  <section id="mix">
+    <h2 id="mixTitle"></h2>
+    <div id="parts"></div>
+  </section>
+  </div>
+  <div class="story" id="story">
+    <section class="plot" id="plot">
+      <h2 id="plotTitle"></h2>
+      <div id="chart"></div>
+    </section>
+    <section class="key">
+      <h2 id="groupTitle"></h2>
+      <div id="ranking"></div>
+    </section>
+  </div>
+  <footer><span id="note"></span><!--PROJECT--><button id="language"></button></footer>
+</main>
+<script id="snapshot" type="application/json">/*DATA*/null</script>
+<script>
+const snapshot = JSON.parse(document.getElementById('snapshot').textContent);
+/*RANGES*/
+/*SCRIPT*/
+</script>
+</html>

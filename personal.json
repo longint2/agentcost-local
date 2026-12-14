@@ -1,0 +1,22 @@
+{"date":"2026-12-13","items":{
+"chatgpt-free":["ChatGPT Free", 0, null],
+"chatgpt-go":["ChatGPT Go", 8, null],
+"chatgpt-plus":["ChatGPT Plus", 20, null],
+"chatgpt-pro100":["ChatGPT Pro 100", 100, null],
+"chatgpt-pro200":["ChatGPT Pro 200", 200, null],
+"chatgpt-pro500":["ChatGPT Pro 500", 500, null],
+"claude-free":["Claude Free", 0, null],
+"claude-max":["Claude Max", 100, null],
+"claude-pro":["Claude Pro", 20, 200],
+"claude-ultra":["Claude Ultra", 200, null],
+"gemini-free":["Gemini Free", 0, null],
+"gemini-plus":["Gemini AI Plus", 4.99, null],
+"gemini-pro":["Gemini AI Pro", 19.99, null],
+"gemini-ultra":["Gemini AI Ultra 5x", 99.99, null],
+"gemini-ultra20":["Gemini AI Ultra 20x", 199.99, null],
+"grok-free":["Grok Free", 0, null],
+"grok-plus":["Grok Plus", 8, 80],
+"grok-premium":["Grok Premium", 30, 300],
+"grok-super":["Grok Super", 100, 1000],
+"grok-ultra":["Grok Ultra", 200, 2000]
+}}

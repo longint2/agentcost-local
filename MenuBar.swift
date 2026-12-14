@@ -60,6 +60,103 @@ func labels(_ frame: Snapshot) -> (title: String, lines: [String]) {
 }
 
 class MonitorMenu: NSObject, NSApplicationDelegate {
+    let demo = CommandLine.arguments.contains("--demo")
+    #if AGENTCOST_APP
+    let folder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/AgentCost", isDirectory: true)
+    #else
+    let folder = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    #endif
+    var reports: URL { folder.appendingPathComponent("Reports", isDirectory: true) }
+    var pending: Process?
+    var message: String?
+    let brain = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".gemini/antigravity/brain", isDirectory: true)
+
+    func configure(_ process: Process, _ options: [String]) {
+        process.currentDirectoryURL = folder
+        #if AGENTCOST_APP
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = options
+        #else
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["python3"] + options
+        #endif
+    }
+
+    @objc func revealReports() {
+        if FileManager.default.fileExists(atPath: reports.path) {
+            NSWorkspace.shared.open(reports)
+        } else {
+            NSWorkspace.shared.open(folder)
+        }
+    }
+    @objc func revealSettings() { NSWorkspace.shared.open(folder) }
+    // With no source flags the report and monitor use the same Python discovery.
+    @objc func openReport() { generate("AgentCost", []) }
+    @objc func codexReport() { generate("Codex",["--codex-history"]) }
+    @objc func antigravityReport() { generate("Antigravity", ["--antigravity",brain.path]) }
+    @objc func claudeReport() { generate("Claude Code", ["--claude-history"]) }
+
+    func generate(_ prefix:String, _ sources:[String]) {
+        if pending != nil || demo { return }
+        do {
+            try FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
+            show("AC !", [tr("Cannot create reports folder","无法创建报告目录")])
+            return
+        }
+        let proc = Process()
+        let df = DateFormatter()
+        df.locale = Locale(identifier:"en_US_POSIX")
+        df.dateFormat = "yyyyMMdd-HHmmss"
+        let file = reports.appendingPathComponent(prefix+"-"+df.string(from:Date())+"-"+UUID().uuidString.prefix(4)+".html")
+        var options = ["-B","agentcost.py","-o",file.path]
+        options += sources
+        for (flag,filename) in [("--rates","rates.json"),("--subscription","subscription.json")] {
+            if flag == "--subscription" {
+                guard !sources.isEmpty,
+                      let json = try? Data(contentsOf:folder.appendingPathComponent(filename)),
+                      let config = try? JSONDecoder().decode([String:String].self,from:json),
+                      config["tool"] == prefix else { continue }
+            }
+            if FileManager.default.fileExists(atPath:folder.appendingPathComponent(filename).path) {
+                options += [flag,filename]
+            }
+        }
+        configure(proc, options)
+        proc.standardOutput=FileHandle.nullDevice
+        proc.terminationHandler = { task in
+            let ok = task.terminationStatus==0
+            DispatchQueue.main.async {
+                self.pending=nil
+                if ok {
+                    self.message=tr("Report saved","报告已保存")
+                    NSWorkspace.shared.open(file)
+                } else {
+                    self.message=tr("Check log paths and subscription settings.","请检查日志目录和套餐设置。")
+                    let alert=NSAlert()
+                    alert.messageText=tr("Could not generate report","无法生成报告")
+                    alert.informativeText=self.message!
+                    alert.runModal()
+                }
+            }
+        }
+        do {
+            try proc.run()
+            pending=proc
+            message=tr("Generating report…","正在生成报告…")
+        } catch {
+            show("AC !",[tr("Cannot start Python","无法启动 Python")])
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool)->Bool {
+        openReport()
+        return true
+    }
+
     let child = Process()
     let pipe = Pipe()
     var item: NSStatusItem!
@@ -71,6 +168,23 @@ class MonitorMenu: NSObject, NSApplicationDelegate {
         for line in lines {
             menu.addItem(withTitle: line, action: nil, keyEquivalent: "")
         }
+        if !demo {
+            if let message = message {
+                menu.addItem(withTitle: message, action: nil, keyEquivalent: "")
+            }
+            menu.addItem(.separator())
+            for (title, action) in [
+                (tr("All detected tools…", "全部已检测工具…"), #selector(openReport)),
+                (tr("Codex only…", "仅 Codex…"), #selector(codexReport)),
+                (tr("Claude Code only…", "仅 Claude Code…"), #selector(claudeReport)),
+                (tr("Antigravity only…", "仅 Antigravity…"), #selector(antigravityReport)),
+                (tr("Show reports", "打开报告目录"), #selector(revealReports)),
+                (tr("Settings folder", "打开设置目录"), #selector(revealSettings))
+            ] {
+                let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                entry.target = self
+            }
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: tr("Quit AgentCost", "退出 AgentCost"),
                      action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -80,14 +194,13 @@ class MonitorMenu: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         show("AC …", [tr("Reading local logs…", "正在读取本机日志…")])
-        var args = ["python3", "-B", "agentcost.py", "--watch", "--json"]
-        if CommandLine.arguments.contains("--demo") {
+        var args = ["-B", "agentcost.py", "--watch", "--json"]
+        if demo {
             args.append("--demo")
-        } else if FileManager.default.fileExists(atPath: "rates.json") {
+        } else if FileManager.default.fileExists(atPath: folder.appendingPathComponent("rates.json").path) {
             args += ["--rates", "rates.json"]
         }
-        child.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        child.arguments = args
+        configure(child, args)
         child.standardOutput = pipe
         do {
             try child.run()
@@ -95,6 +208,9 @@ class MonitorMenu: NSObject, NSApplicationDelegate {
             stopped()
             return
         }
+        #if AGENTCOST_APP
+        if !CommandLine.arguments.contains("--monitor-only") { openReport() }
+        #endif
         let reader = pipe.fileHandleForReading
         DispatchQueue.global(qos: .utility).async {
             // Pipe reads can split a JSON object or deliver several at once.
@@ -128,6 +244,7 @@ class MonitorMenu: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         if child.isRunning { child.terminate() }
+        if let p=pending, p.isRunning { p.terminate() }
     }
 }
 

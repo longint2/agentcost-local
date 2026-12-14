@@ -7,11 +7,51 @@
 <style>/*STYLES*/</style>
 <main>
   <header>
-    <div class="brand"><i></i>AgentCost <small>LOCAL</small></div>
+    <div class="brand"><i></i>AgentCost</div>
     <div class="row"><span id="badge"></span><button id="language"></button></div>
   </header>
-  <!--DEMO-LINKS-->
-  <div class="row title"><h1 id="title"></h1><span id="dates"></span></div>
+  <section id="overview" aria-labelledby="summaryTitle">
+    <div class="summary-line"><h1 id="summaryTitle"></h1><span id="periodLabel"></span></div>
+    <div class="summary-grid">
+      <div>
+        <strong id="headline"></strong>
+        <div id="valueHint"></div>
+      </div>
+      <div id="history" hidden>
+        <div id="miniBars"></div>
+        <div id="miniCaption"></div>
+      </div>
+    </div>
+    <div id="figures"></div>
+    <div id="overviewWarning" role="status" hidden></div>
+    <div id="subscription" hidden>
+      <div id="quickPlan">
+        <label for="fee" id="feeLabel"></label>
+        <div class="feeBox"><span>$</span><input id="fee" inputmode="decimal" autocomplete="off"></div>
+        <div id="subContent" role="status"></div>
+        <button id="subToggle" aria-controls="subEditor" aria-expanded="false"></button>
+      </div>
+      <div id="subEditor" hidden>
+        <div class="sub-fields">
+          <label id="subToolField"><span id="subToolLabel"></span><select id="subTool"></select></label>
+          <label><span id="planLabel"></span><select id="plan"></select></label>
+          <label><span id="billingLabel"></span><select id="billing"></select></label>
+          <label id="renewField"><span id="renewLabel"></span><input type="number" min="1" max="31" id="renew" value="1"></label>
+          <label id="asOfField"><span id="asOfLabel"></span><input type="date" id="asOf"></label>
+          <label hidden id="fromField"><span id="fromLabel"></span><input type="date" id="subFrom"></label>
+          <label hidden id="toField"><span id="toLabel"></span><input type="date" id="subTo"></label>
+          <label><span id="extraLabel"></span><input id="extra" inputmode="decimal" value="0"></label>
+          <label><span id="seatLabel"></span><input type="number" id="seats" min="1" max="100000" value="1"></label>
+          <label><span id="fxLabel"></span><input id="fx" inputmode="decimal" placeholder="—"></label>
+        </div>
+        <p id="subHelp"></p>
+        <div class="row"><span id="planDetails"></span><button id="savePlan" disabled></button></div>
+      </div>
+    </div>
+  </section>
+  <details id="analysis" open>
+    <summary id="expand"></summary>
+  <div class="row title"><h2 id="title"></h2><span id="dates"></span></div>
   <div class="row filters">
     <select id="days"></select><select id="tool"></select>
     <select id="project"></select><select id="model"></select>
@@ -74,7 +114,10 @@
       <div id="quotes"></div>
     </details>
   </section>
+  <details id="subData"><summary id="subSource"></summary><p id="subNote"></p></details>
   <footer id="foot"></footer>
+  <!--DEMO-LINKS-->
+  </details>
 </main>
 <dialog id="rates">
   <form id="form">
@@ -100,6 +143,7 @@
 const data = /*DATA*/null;
 /*BUDGET*/
 /*PRICING*/
+/*SUBSCRIPTION*/
 /*SPIKES*/
 /*WEEKLY*/
 /*SCRIPT*/
