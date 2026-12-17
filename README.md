@@ -10,7 +10,15 @@ Python 3.9+ · zstd for compressed Codex history · No account or API keys · En
 
 ## Try it
 
-Download the repository and open [demo.html](demo.html). The sample uses fictional rates and synthetic logs. No files are scanned. Select a day to see its breakdown, then select it again or press Escape to return to the whole period.
+Run it directly in one command with `uvx` or install with `pipx`:
+
+~~~sh
+uvx --from git+https://github.com/longint2/agentcost-local agentcost
+# or install globally:
+pipx install git+https://github.com/longint2/agentcost-local
+~~~
+
+Or clone the repository and run with the Python standard library (no install required). You can also open [demo.html](demo.html) directly—the sample uses fictional rates and synthetic logs, and scans no files. Select a day to see its breakdown, then select it again or press Escape to return to the whole period.
 
 ~~~sh
 git clone https://github.com/longint2/agentcost-local.git

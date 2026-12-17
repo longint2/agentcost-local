@@ -10,7 +10,15 @@
 
 ## 快速上手
 
-下载项目后打开 [demo.html](demo.html) 即可体验。演示使用虚构用量和单价，不会扫描本机。点选某一天的柱形查看当天明细，再点一次或按 Esc 回到整期。
+可以用 `uvx` 一行命令直接运行，或用 `pipx` 全局安装：
+
+~~~sh
+uvx --from git+https://github.com/longint2/agentcost-local agentcost
+# 或全局安装：
+pipx install git+https://github.com/longint2/agentcost-local
+~~~
+
+也可以直接下载仓库、用 Python 标准库零依赖运行。打开 [demo.html](demo.html) 即可在线/离线体验（演示使用虚构用量和单价，不会扫描本机；点选某一天的柱形查看当天明细，再点一次或按 Esc 回到整期）。
 
 macOS 上双击 **AgentCost.command**，即可在工具目录生成带时间戳的本地报告并打开。如果系统限制脚本运行，在终端进入项目目录执行以下命令。Windows 可用 `py -3` 代替 `python3`。
 
